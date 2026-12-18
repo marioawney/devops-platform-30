@@ -1,0 +1,14 @@
+{
+  "name": "devops-platform-30",
+  "version": "0.1.0",
+  "private": true,
+  "description": "30-day DevOps platform build: a small Node service, Terraform on AWS, Kubernetes delivery, CI/CD and observability",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  }
+}
