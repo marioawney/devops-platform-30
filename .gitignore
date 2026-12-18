@@ -1,0 +1,30 @@
+# Node
+node_modules/
+npm-debug.log*
+
+# Local environment
+.env
+.env.*
+!.env.example
+
+# Test and coverage output
+coverage/
+*.lcov
+
+# Terraform (added on day 3)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+
+# Kubernetes and local tooling output
+kubeconfig
+kubeconfig.yaml
+*.kubeconfig
+kind-*.yaml
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
