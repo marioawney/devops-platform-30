@@ -12,6 +12,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
 jobs:
   test:
     name: test
@@ -32,12 +35,59 @@ jobs:
     needs: test
     steps:
       - uses: actions/checkout@v7
+      - name: Lint the Dockerfile
+        uses: hadolint/hadolint-action@v3.5.0
+        with:
+          dockerfile: Dockerfile
+          failure-threshold: warning
       - uses: docker/setup-buildx-action@v4
-      - name: Build image
+      - name: Build the image
         uses: docker/build-push-action@v7
         with:
           context: .
+          load: true
           push: false
-          tags: devops-platform-30:${{ github.sha }}
+          tags: devops-platform-30:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Scan the image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: devops-platform-30:ci
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+  publish:
+    name: publish
+    runs-on: ubuntu-24.04
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Log in to GHCR
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          # The commit sha is the only tag. A deploy pins this tag, so an
+          # image can never be swapped under a running environment.
+          tags: ${{ env.IMAGE }}:sha-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Record the digest
+        run: |
+          echo "image: ${{ env.IMAGE }}:sha-${{ github.sha }}"
+          echo "digest: ${{ steps.push.outputs.digest }}"
