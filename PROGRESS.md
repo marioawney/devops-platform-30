@@ -47,3 +47,39 @@ first day.
 - Sent `SIGTERM` and the process logged `server.stopped` and exited with code 0.
 - Docker is not installed on the machine I write this on, so the image build is
   checked by CI rather than by me locally.
+
+## Day 2, 19 December 2026
+
+**What I added**
+
+- A distroless runtime image: `gcr.io/distroless/nodejs22-debian13:nonroot`,
+  running as numeric uid 65532. No shell, no package manager and no npm tree in
+  the final layer.
+- A Dockerfile gate in CI: hadolint, failing at warning level and above.
+- An image scan gate in CI: Trivy, failing on a fixable HIGH or CRITICAL
+  finding, with unfixed findings reported but not fatal.
+- A publish job: on a push to main the image goes to
+  `ghcr.io/marioawney/devops-platform-30` with one tag, `sha-<commit>`, and the
+  job prints the digest.
+
+**Why**
+
+The image is the thing that actually runs, and until today nothing looked at it.
+Two cheap gates catch the two mistakes I am most likely to make: a sloppy
+Dockerfile, and a base image that has drifted into known vulnerabilities. I
+moved off `node:22-alpine` because the scan showed the Alpine image carries the
+bundled npm tree, and this service does not need npm at runtime at all. The tag
+is the commit sha because a deploy should name exactly what it runs, and a
+floating tag is how a working environment quietly changes under you.
+
+**How I checked it**
+
+- Scanned the three candidate bases with Trivy 0.77.0 before choosing, counting
+  fixable HIGH and CRITICAL only: `node:22-alpine` had 1 critical and 37 high,
+  distroless on Debian 12 had 1 critical and 7 high (openssl and libc),
+  distroless on Debian 13 had none.
+- hadolint 2.17.0 on the new Dockerfile: clean. It had flagged the named user
+  in the old one (DL3066), which is part of why the user is numeric now.
+- The workflow parses and has the three jobs, test then image then publish.
+- The gates are proven by the CI run on this commit, which is the first one that
+  carries them.

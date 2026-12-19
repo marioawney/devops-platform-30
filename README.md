@@ -4,9 +4,10 @@ A 30-day build of a production-shaped platform on AWS: a small service, its
 infrastructure written in Terraform, delivery to Kubernetes through a real
 pipeline, and Prometheus and Grafana on top of it.
 
-**Status: day 1 of 30 (18 December 2026).** Today the repository holds the
-service, its tests, the container image and the CI workflow that checks both.
-Everything else in the plan below is still to come.
+**Status: day 2 of 30 (19 December 2026).** The service, its tests and the CI
+workflow are in place, and the pipeline now lints the Dockerfile, scans the
+image and publishes it to GHCR. Everything else in the plan below is still to
+come.
 
 ## Why this repo
 
@@ -31,6 +32,28 @@ days, where every piece has to leave the repository working.
 The service is plain Node 22 with no runtime dependencies. Every response
 carries a request id, every request writes one JSON log line, and the process
 shuts down cleanly on `SIGTERM` because a container orchestrator will send one.
+
+## Image and supply chain
+
+The runtime image is `gcr.io/distroless/nodejs22-debian13:nonroot`: Node 22 on
+Debian 13 with no shell, no package manager and no npm tree, running as uid
+65532. I chose it by scanning the candidates before writing the gate, because
+the base image decides most of the findings. Fixable HIGH and CRITICAL counts
+were 1 and 37 for `node:22-alpine`, 1 and 7 for distroless on Debian 12, and
+zero and zero for distroless on Debian 13.
+
+The pipeline enforces that on every push and pull request:
+
+| Gate | Tool | Fails the build when |
+| --- | --- | --- |
+| Dockerfile rules | hadolint | anything at warning level or above |
+| Image vulnerabilities | Trivy | a fixable HIGH or CRITICAL is found |
+
+On a push to `main` the image is published to
+`ghcr.io/marioawney/devops-platform-30` with a single tag, `sha-<commit>`. There
+is no `latest` and no floating tag, so a deployment always names the exact
+commit it runs, and the publish job prints the image digest for anything that
+wants to pin by digest instead.
 
 ## Quick start
 
@@ -86,7 +109,7 @@ repository still works and the change is verifiable.
 | Day | Focus | Deliverable | Status |
 | --- | --- | --- | --- |
 | 1 | Service skeleton | HTTP service with health and readiness endpoints, task API, 12 tests, Dockerfile, CI that tests and builds | done |
-| 2 | Image supply chain | Trivy image scan and a Dockerfile linter in CI, image published to GHCR with immutable tags | planned |
+| 2 | Image supply chain | Trivy image scan and a Dockerfile linter in CI, image published to GHCR with immutable tags | done |
 | 3 | Terraform state | Bootstrap module for the S3 state bucket and DynamoDB lock, remote backend wired for every environment | planned |
 | 4 | Network as code | VPC module: subnets, route tables, security groups, outputs, validated in CI. NAT optional and off, because it costs money | planned |
 | 5 | Registry and identity | ECR module and a GitHub Actions OIDC role, so no long lived AWS keys exist | planned |

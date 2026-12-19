@@ -1,22 +1,25 @@
 # syntax=docker/dockerfile:1
 
-FROM node:22-alpine AS runtime
+# Distroless Node 22 on Debian 13, running as the nonroot user the image
+# already provides. There is no shell and no package manager in the final
+# image, which removes the npm tree the Alpine base carried and most of what an
+# attacker could use after a foothold.
+FROM gcr.io/distroless/nodejs22-debian13:nonroot AS runtime
 
-# The service has no runtime dependencies yet: it uses only the Node standard
-# library, so the image is the runtime plus the source. When dependencies
-# arrive, add a build stage that runs `npm ci` and copy node_modules from it.
 WORKDIR /app
 
 ENV NODE_ENV=production \
     PORT=8080
 
-RUN addgroup -S app && adduser -S -G app -h /app app
+COPY --chown=65532:65532 package.json ./
+COPY --chown=65532:65532 src ./src
 
-COPY --chown=app:app package.json ./
-COPY --chown=app:app src ./src
-
-USER app
+# Numeric, because the orchestrator cannot resolve a name and because
+# runAsNonRoot needs a number it can compare against zero.
+USER 65532:65532
 
 EXPOSE 8080
 
-CMD ["node", "src/server.js"]
+# The distroless node image already has node as its entrypoint, so this is the
+# script argument, not a command.
+CMD ["src/server.js"]
