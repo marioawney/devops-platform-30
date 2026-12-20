@@ -1,0 +1,3 @@
+region      = "us-east-1"
+bucket_name = "devops-platform-30-tfstate-000000000000"
+force_destroy = false
