@@ -4,10 +4,12 @@ A 30-day build of a production-shaped platform on AWS: a small service, its
 infrastructure written in Terraform, delivery to Kubernetes through a real
 pipeline, and Prometheus and Grafana on top of it.
 
-**Status: day 2 of 30 (19 December 2026).** The service, its tests and the CI
-workflow are in place, and the pipeline now lints the Dockerfile, scans the
-image and publishes it to GHCR. Everything else in the plan below is still to
-come.
+**Status: day 3 of 30 (20 December 2026).** The service, its tests and the CI
+workflow are in place, the pipeline lints the Dockerfile, scans the image and
+publishes it to GHCR, and the Terraform bootstrap module for remote state is
+written and tested. Nothing has been applied to an AWS account yet: the
+Terraform here is a reference implementation you run yourself. Everything else
+in the plan below is still to come.
 
 ## Why this repo
 
@@ -76,6 +78,44 @@ make image-run        # docker run --rm -p 8080:8080 devops-platform-30:local
 Configuration is environment variables only: `PORT`, `HOST`, `SERVICE_NAME`,
 `SERVICE_VERSION`, `LOG_LEVEL`, `MAX_BODY_BYTES`, `SHUTDOWN_TIMEOUT_MS`.
 
+## Infrastructure state
+
+Terraform's state is the record of what exists, and losing it means losing the
+ability to change anything safely. The bootstrap module in `terraform/bootstrap`
+creates the bucket that holds it:
+
+| Setting | Why |
+| --- | --- |
+| Versioning on | An old state version is the only way back from a bad apply |
+| Public access blocked, ownership enforced | State holds resource ids, addresses and sometimes secrets |
+| AES256 default encryption | Cheap, and it removes a whole class of mistakes |
+| Old versions expire after 90 days | Versioning without expiry grows forever |
+
+Locking is S3 native: the backend sets `use_lockfile = true`, so a second
+`apply` on the same state waits instead of racing it. HashiCorp deprecated
+DynamoDB-based locking and will remove it in a future minor version, so this
+module deliberately creates no lock table.
+
+What I did not do: apply it. Nothing in this repository has touched an AWS
+account. The module is a reference implementation with the steps written down,
+and the first apply is yours to run:
+
+```bash
+cd terraform/bootstrap
+cp terraform.tfvars.example terraform.tfvars   # set bucket_name and region
+terraform init
+terraform plan
+terraform apply
+terraform output -raw backend_block           # paste into terraform/backend.tf
+```
+
+The bootstrap module keeps local state on purpose: the bucket cannot hold its
+own state before it exists. That one local file is gitignored.
+
+Both properties above are checked without credentials. `terraform test` runs the
+module against a mocked AWS provider and asserts the plan, so CI catches a
+public access block being switched off or a lock table creeping back in.
+
 ## Architecture today
 
 Solid lines exist in this repository now. Dashed lines are scheduled work.
@@ -95,9 +135,10 @@ flowchart LR
 ```
 src/            the service: config, logging, task store, routes, entrypoint
 test/           node:test suites, one server per test
-.github/        the CI workflow
-Dockerfile      node:22-alpine, non-root, no build step needed yet
-Makefile        run, test, check, image
+terraform/      the bootstrap module for remote state, plus a backend example
+.github/        the CI workflows
+Dockerfile      distroless Node 22 on Debian 13, numeric non-root user
+Makefile        run, test, check, image, tf-check
 PROGRESS.md     one entry per day: what it added and why
 ```
 
@@ -110,7 +151,7 @@ repository still works and the change is verifiable.
 | --- | --- | --- | --- |
 | 1 | Service skeleton | HTTP service with health and readiness endpoints, task API, 12 tests, Dockerfile, CI that tests and builds | done |
 | 2 | Image supply chain | Trivy image scan and a Dockerfile linter in CI, image published to GHCR with immutable tags | done |
-| 3 | Terraform state | Bootstrap module for the S3 state bucket and DynamoDB lock, remote backend wired for every environment | planned |
+| 3 | Terraform state | Bootstrap module for the S3 state bucket with S3 native locking, backend example, tests against a mocked provider | done |
 | 4 | Network as code | VPC module: subnets, route tables, security groups, outputs, validated in CI. NAT optional and off, because it costs money | planned |
 | 5 | Registry and identity | ECR module and a GitHub Actions OIDC role, so no long lived AWS keys exist | planned |
 | 6 | Compute as code | One EC2 instance running k3s, provisioned by Terraform with cloud-init, reachable through SSM, no SSH port open | planned |
@@ -142,15 +183,23 @@ repository still works and the change is verifiable.
 ## Cost
 
 The target is zero. Kubernetes runs in kind locally or on a single EC2
-`t3.micro`, which is inside the free tier for the first 12 months. Anything that
-bills by the hour (NAT gateway, EKS control plane, load balancer) is either
-disabled by default or documented with its price before it is created, and the
-teardown command comes before the apply command in every runbook.
+`t3.micro`, which is on AWS's free-tier-eligible instance list. The free tier
+lasts 6 months from the day the account was created or until the credits run
+out, whichever comes first, and it comes with a 100 USD sign-up credit plus up
+to 100 USD more. It is not a permanent free tier, so every runbook here starts
+with the teardown command.
+
+The state bucket is the only always-on resource the Terraform creates. A state
+file is kilobytes, S3 standard storage is 0.023 USD per GB-month, and old
+versions expire after 90 days, so the bill for it is effectively zero. Anything
+that bills by the hour (NAT gateway, EKS control plane, load balancer) is either
+disabled by default or documented with its price before it is created.
 
 ## What is not here yet
 
-Terraform, Kubernetes, the deployment pipeline and monitoring arrive on days 3
-to 20. Nothing in this README claims otherwise, and the plan table is updated
+No infrastructure has been applied to AWS. There is no VPC, no registry and no
+cluster yet: those are days 4 to 6. Kubernetes, the deployment pipeline and
+monitoring arrive on days 7 to 20. Nothing in this README claims otherwise, and the plan table is updated
 the day a piece lands, not before.
 
 ## Author

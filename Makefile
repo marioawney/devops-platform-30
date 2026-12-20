@@ -13,4 +13,8 @@ image:
 image-run:
 	docker run --rm -p 8080:8080 devops-platform-30:local
 
-.PHONY: run test check image image-run
+tf-check:
+	terraform fmt -check -recursive terraform/
+	cd terraform/bootstrap && terraform init -backend=false -input=false >/dev/null && terraform validate -no-color && terraform test -no-color
+
+.PHONY: run test check image image-run tf-check

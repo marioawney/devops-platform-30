@@ -83,3 +83,52 @@ floating tag is how a working environment quietly changes under you.
 - The workflow parses and has the three jobs, test then image then publish.
 - The gates are proven by the CI run on this commit, which is the first one that
   carries them.
+
+## Day 3, 20 December 2026
+
+**What I added**
+
+- `terraform/bootstrap/`: a module that creates the bucket which holds
+  Terraform state. Versioning on, all four public access blocks on, bucket owner
+  enforced, AES256 default encryption, and a lifecycle rule that expires old
+  state versions after 90 days.
+- S3 native state locking: the backend example and the module output both set
+  `use_lockfile = true`. No DynamoDB table anywhere. HashiCorp deprecated
+  DynamoDB-based locking and says it will be removed in a future minor version,
+  so a new project has no reason to create one.
+- `terraform/backend.tf.example`: the block to paste in after the bootstrap
+  apply, with the migrate command written next to it.
+- `terraform/bootstrap/tests/bootstrap.tftest.hcl`: two native Terraform tests
+  that plan the module against a mocked AWS provider and assert that versioning
+  stays on, the four public access blocks stay on, ownership stays enforced,
+  encryption stays on, `force_destroy` stays false, and the backend block still
+  uses S3 locking and never mentions DynamoDB.
+- A `terraform` job in CI: format check, init without a backend, validate, test.
+  And a `make tf-check` target that runs the same four steps locally.
+
+**Why**
+
+State is the thing that makes infrastructure code safe to run twice, and it is
+also the thing people get wrong first: a bucket without versioning, or a state
+file anyone can read. Locking matters the moment two applies overlap. Doing this
+on day 3, before any real resource exists, means every later day starts from a
+state bucket that is already correct.
+
+I also corrected two things I had written earlier that were wrong or outdated.
+The README said the free tier lasts 12 months; AWS's own page says 6 months from
+account creation or until the credits run out, whichever comes first, with a 100
+USD sign-up credit and up to 100 USD more. And the plan table promised a
+DynamoDB lock table, which is the deprecated pattern.
+
+**How I checked it**
+
+- `terraform fmt -check -recursive terraform/`: clean.
+- `terraform init -backend=false` and `terraform validate` with Terraform 1.17.3
+  and the AWS provider 6.75.0: configuration valid.
+- `terraform test`: 2 passed, 0 failed. The first draft failed on two assertions
+  because `rule` blocks are sets and cannot be indexed, so those checks now use
+  a `for` expression; the backend block assertion also failed while the output
+  still referenced the resource id, so the output now uses the variable, which
+  is the value that actually goes into the block.
+- Nothing was applied. No bucket, no table, nothing in an AWS account. The
+  module and the apply steps are for Mario to run when he decides to.
