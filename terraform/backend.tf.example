@@ -1,0 +1,15 @@
+# Copy this file to terraform/backend.tf after the bootstrap module has created
+# the bucket, then run `terraform init -migrate-state` once.
+#
+# Locking is S3 native (use_lockfile). DynamoDB-based locking is deprecated in
+# the Terraform S3 backend and will be removed in a future minor version, so a
+# new project should not create a lock table at all.
+terraform {
+  backend "s3" {
+    bucket       = "devops-platform-30-tfstate-000000000000"
+    key          = "devops-platform-30/terraform.tfstate"
+    region       = "us-east-1"
+    encrypt      = true
+    use_lockfile = true
+  }
+}
