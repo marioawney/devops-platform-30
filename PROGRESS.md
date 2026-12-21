@@ -132,3 +132,45 @@ DynamoDB lock table, which is the deprecated pattern.
   is the value that actually goes into the block.
 - Nothing was applied. No bucket, no table, nothing in an AWS account. The
   module and the apply steps are for Mario to run when he decides to.
+
+## Day 4, 21 December 2026
+
+**What I added**
+
+- `terraform/modules/network/`: a VPC module. Two public subnets and two private
+  subnets across two availability zones, an internet gateway, a public route
+  table and a private one, an S3 gateway endpoint, and an application security
+  group that opens 80 and 443 only.
+- NAT is a switch, off by default. With it off the private route table has no
+  default route at all, so a private subnet cannot quietly reach the internet on
+  a design that says it should not.
+- The default security group is emptied. Its default allows all traffic between
+  members and people forget it exists, so a resource that lands in it by accident
+  is not quietly open.
+- Three tests against a mocked provider: the default shape, NAT switched on, and
+  a one subnet configuration being rejected by variable validation.
+- CI and `make tf-check` now loop over every Terraform root instead of only the
+  bootstrap module.
+
+**Why**
+
+This is the first piece of real infrastructure shape, and it is where the cost
+decisions get made. A NAT gateway is the classic line item that turns a free
+project into a monthly bill, so it is opt in, and the module says so in the
+variable description rather than in a comment nobody reads. The private subnets
+having no route is the honest version of "private": if it cannot reach out, no
+one has to wonder what it is reaching.
+
+**How I checked it**
+
+- `terraform fmt -check -recursive terraform/`: clean.
+- `terraform validate` in the module on Terraform 1.17.3: valid.
+- `terraform test`: 3 passed, 0 failed. Two assertions had to be rewritten after
+  they failed honestly: the availability zone data source returns an empty list
+  under a mocked provider, so the test supplies two zones with an
+  `override_data` block, and route table rules and the default security group
+  rules are computed sets that a plan cannot read back, so those assertions
+  moved to facts the plan can prove (both private subnets associated, exactly two
+  ingress rules on 80 and 443).
+- `make tf-check` runs both roots and passes, and the 12 node tests still pass.
+- Nothing was applied. No VPC, no gateway, no route table exists in any account.

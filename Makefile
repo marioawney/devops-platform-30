@@ -15,6 +15,8 @@ image-run:
 
 tf-check:
 	terraform fmt -check -recursive terraform/
-	cd terraform/bootstrap && terraform init -backend=false -input=false >/dev/null && terraform validate -no-color && terraform test -no-color
+	for dir in terraform/bootstrap terraform/modules/network; do \
+		(cd $$dir && terraform init -backend=false -input=false >/dev/null && terraform validate -no-color && terraform test -no-color) || exit 1; \
+	done
 
 .PHONY: run test check image image-run tf-check

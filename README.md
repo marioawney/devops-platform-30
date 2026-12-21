@@ -4,9 +4,9 @@ A 30-day build of a production-shaped platform on AWS: a small service, its
 infrastructure written in Terraform, delivery to Kubernetes through a real
 pipeline, and Prometheus and Grafana on top of it.
 
-**Status: day 3 of 30 (20 December 2026).** The service, its tests and the CI
+**Status: day 4 of 30 (21 December 2026).** The service, its tests and the CI
 workflow are in place, the pipeline lints the Dockerfile, scans the image and
-publishes it to GHCR, and the Terraform bootstrap module for remote state is
+publishes it to GHCR, and the Terraform for remote state and for the network is
 written and tested. Nothing has been applied to an AWS account yet: the
 Terraform here is a reference implementation you run yourself. Everything else
 in the plan below is still to come.
@@ -116,6 +116,28 @@ Both properties above are checked without credentials. `terraform test` runs the
 module against a mocked AWS provider and asserts the plan, so CI catches a
 public access block being switched off or a lock table creeping back in.
 
+## Network
+
+`terraform/modules/network` is a VPC module with two public and two private
+subnets across two availability zones, one internet gateway, one route table per
+tier, a gateway endpoint for S3, and a security group for the application that
+opens only 80 and 443.
+
+Two decisions are worth stating out loud, because they are the ones a reviewer
+checks:
+
+- **NAT is off by default.** A NAT gateway bills by the hour and by the
+  gigabyte, and this project has no production traffic. With it off, the private
+  subnets have no default route at all, which is honest: they are private. Flip
+  `enable_nat_gateway = true` when a private instance actually needs to reach
+  the internet, and the module creates one gateway, one address, and the route.
+- **The default security group allows nothing.** It is the group everyone
+  forgets, and its default is to allow all traffic between members. Here it is
+  emptied, so a resource that lands in it by accident is not quietly open.
+
+The S3 gateway endpoint costs nothing and keeps image layers and state reads off
+the NAT gateway, which is the only part of this design that bills by traffic.
+
 ## Architecture today
 
 Solid lines exist in this repository now. Dashed lines are scheduled work.
@@ -135,7 +157,7 @@ flowchart LR
 ```
 src/            the service: config, logging, task store, routes, entrypoint
 test/           node:test suites, one server per test
-terraform/      the bootstrap module for remote state, plus a backend example
+terraform/      bootstrap for remote state, modules/network for the VPC, backend example
 .github/        the CI workflows
 Dockerfile      distroless Node 22 on Debian 13, numeric non-root user
 Makefile        run, test, check, image, tf-check
@@ -152,7 +174,7 @@ repository still works and the change is verifiable.
 | 1 | Service skeleton | HTTP service with health and readiness endpoints, task API, 12 tests, Dockerfile, CI that tests and builds | done |
 | 2 | Image supply chain | Trivy image scan and a Dockerfile linter in CI, image published to GHCR with immutable tags | done |
 | 3 | Terraform state | Bootstrap module for the S3 state bucket with S3 native locking, backend example, tests against a mocked provider | done |
-| 4 | Network as code | VPC module: subnets, route tables, security groups, outputs, validated in CI. NAT optional and off, because it costs money | planned |
+| 4 | Network as code | VPC module: two public and two private subnets, route tables, an emptied default security group, S3 gateway endpoint, NAT opt in, tested against a mocked provider | done |
 | 5 | Registry and identity | ECR module and a GitHub Actions OIDC role, so no long lived AWS keys exist | planned |
 | 6 | Compute as code | One EC2 instance running k3s, provisioned by Terraform with cloud-init, reachable through SSM, no SSH port open | planned |
 | 7 | Kubernetes manifests | Deployment, Service, ConfigMap, probes, resource requests and limits, checked with kubeconform | planned |
@@ -197,8 +219,8 @@ disabled by default or documented with its price before it is created.
 
 ## What is not here yet
 
-No infrastructure has been applied to AWS. There is no VPC, no registry and no
-cluster yet: those are days 4 to 6. Kubernetes, the deployment pipeline and
+No infrastructure has been applied to AWS. There is no VPC in an account, no
+registry and no cluster yet: those are days 5 and 6. Kubernetes, the deployment pipeline and
 monitoring arrive on days 7 to 20. Nothing in this README claims otherwise, and the plan table is updated
 the day a piece lands, not before.
 
