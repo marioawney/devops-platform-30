@@ -41,15 +41,18 @@ jobs:
           terraform_wrapper: false
       - name: Format check
         run: terraform fmt -check -recursive terraform/
-      - name: Init without a backend
-        working-directory: terraform/bootstrap
-        run: terraform init -backend=false -input=false
-      - name: Validate
-        working-directory: terraform/bootstrap
-        run: terraform validate -no-color
-      - name: Test the plan against a mocked provider
-        working-directory: terraform/bootstrap
-        run: terraform test -no-color
+      - name: Validate and test every root and module
+        run: |
+          set -euo pipefail
+          for dir in terraform/bootstrap terraform/modules/network; do
+            echo "== $dir"
+            (
+              cd "$dir"
+              terraform init -backend=false -input=false >/dev/null
+              terraform validate -no-color
+              terraform test -no-color
+            )
+          done
 
   image:
     name: image
