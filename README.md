@@ -4,12 +4,13 @@ A 30-day build of a production-shaped platform on AWS: a small service, its
 infrastructure written in Terraform, delivery to Kubernetes through a real
 pipeline, and Prometheus and Grafana on top of it.
 
-**Status: day 4 of 30 (21 December 2026).** The service, its tests and the CI
+**Status: day 7 of 30 (22 December 2026).** The service, its tests and the CI
 workflow are in place, the pipeline lints the Dockerfile, scans the image and
-publishes it to GHCR, and the Terraform for remote state and for the network is
-written and tested. Nothing has been applied to an AWS account yet: the
-Terraform here is a reference implementation you run yourself. Everything else
-in the plan below is still to come.
+publishes it to GHCR, the Terraform for remote state and for the network is
+written and tested, and the Kubernetes manifests are written and validated.
+Nothing has been applied to a cloud account yet: the Terraform here is a
+reference implementation you run yourself. Day 5, the registry and the OIDC
+role, is waiting on one decision, and the plan table says so.
 
 ## Why this repo
 
@@ -138,6 +139,27 @@ checks:
 The S3 gateway endpoint costs nothing and keeps image layers and state reads off
 the NAT gateway, which is the only part of this design that bills by traffic.
 
+## Kubernetes
+
+`k8s/` holds the Deployment, Service, ConfigMap and Namespace for the service,
+written to be plain Kubernetes: nothing in them names a cloud provider, a
+registry or a load balancer, because that choice is still open.
+
+| Decision | Why |
+| --- | --- |
+| Liveness probes `/healthz`, readiness probes `/readyz` | Liveness asks a question the process can answer alone, so a dependency outage never restarts a healthy pod. Readiness is where the dependency check will go |
+| `maxUnavailable: 0`, `maxSurge: 1` | One pod at a time, never below the desired count, with readiness deciding when the new one takes traffic |
+| Requests and limits on cpu and memory | Without requests the scheduler guesses, and without limits one bad request takes the node |
+| Non-root, read-only root filesystem, all capabilities dropped, `RuntimeDefault` seccomp | The namespace enforces the restricted pod security profile, so a pod that stops meeting it is rejected rather than quietly allowed |
+| `ClusterIP` service | How traffic reaches the cluster is a cloud decision and it is still open |
+| `automountServiceAccountToken: false` | The pod does not talk to the API server, so it has no reason to carry a token |
+
+Two checks keep the manifests honest. `kubeconform -strict` validates them
+against the Kubernetes schemas in CI, and a node test reads the probe paths out
+of `deployment.yaml`, starts the real service and asserts every one of those
+paths answers 200, so renaming an endpoint cannot leave a Deployment probing a
+path that no longer exists.
+
 ## Architecture today
 
 Solid lines exist in this repository now. Dashed lines are scheduled work.
@@ -158,6 +180,7 @@ flowchart LR
 src/            the service: config, logging, task store, routes, entrypoint
 test/           node:test suites, one server per test
 terraform/      bootstrap for remote state, modules/network for the VPC, backend example
+k8s/            plain Kubernetes manifests for the service
 .github/        the CI workflows
 Dockerfile      distroless Node 22 on Debian 13, numeric non-root user
 Makefile        run, test, check, image, tf-check
@@ -175,9 +198,9 @@ repository still works and the change is verifiable.
 | 2 | Image supply chain | Trivy image scan and a Dockerfile linter in CI, image published to GHCR with immutable tags | done |
 | 3 | Terraform state | Bootstrap module for the S3 state bucket with S3 native locking, backend example, tests against a mocked provider | done |
 | 4 | Network as code | VPC module: two public and two private subnets, route tables, an emptied default security group, S3 gateway endpoint, NAT opt in, tested against a mocked provider | done |
-| 5 | Registry and identity | ECR module and a GitHub Actions OIDC role, so no long lived AWS keys exist | planned |
+| 5 | Registry and identity | Registry module and a GitHub Actions OIDC role, so no long lived cloud keys exist | pending on cloud choice |
 | 6 | Compute as code | One EC2 instance running k3s, provisioned by Terraform with cloud-init, reachable through SSM, no SSH port open | planned |
-| 7 | Kubernetes manifests | Deployment, Service, ConfigMap, probes, resource requests and limits, checked with kubeconform | planned |
+| 7 | Kubernetes manifests | Deployment, Service, ConfigMap, probes wired to the real endpoints, requests and limits, restricted security context, checked with kubeconform and a probe test | done |
 | 8 | Kustomize overlays | dev and staging overlays with pinned image tags and replica counts | planned |
 | 9 | Helm chart | Chart for the service with per-environment values, `helm lint` and `helm template` in CI | planned |
 | 10 | Local cluster | kind cluster script and a smoke test against it in CI | planned |
@@ -219,10 +242,13 @@ disabled by default or documented with its price before it is created.
 
 ## What is not here yet
 
-No infrastructure has been applied to AWS. There is no VPC in an account, no
-registry and no cluster yet: those are days 5 and 6. Kubernetes, the deployment pipeline and
-monitoring arrive on days 7 to 20. Nothing in this README claims otherwise, and the plan table is updated
-the day a piece lands, not before.
+No infrastructure has been applied to a cloud account. There is no VPC in an
+account, no registry and no cluster: the registry and compute days are on hold
+until Mario decides between AWS and Azure, and anything provider specific gets
+written only after that. The manifests first run against a local kind cluster on
+day 10. The deployment pipeline and monitoring arrive on days 11 to 20. Nothing
+in this README claims otherwise, and the plan table is updated the day a piece
+lands, not before.
 
 ## Author
 

@@ -174,3 +174,49 @@ one has to wonder what it is reaching.
   ingress rules on 80 and 443).
 - `make tf-check` runs both roots and passes, and the 12 node tests still pass.
 - Nothing was applied. No VPC, no gateway, no route table exists in any account.
+
+## Day 7, 22 December 2026
+
+Day 5 was the registry and the OIDC role, but the cloud question (AWS or Azure)
+is still open, so it stays unbuilt rather than being written twice. I moved to
+day 7, which does not care which cloud wins.
+
+**What I added**
+
+- `k8s/namespace.yaml`: the `devops-platform` namespace with the restricted pod
+  security profile enforced, so a pod that stops meeting it is rejected instead
+  of quietly allowed.
+- `k8s/deployment.yaml`: two replicas, liveness on `/healthz`, readiness on
+  `/readyz`, a startup probe, cpu and memory requests and limits, a rolling
+  update that never drops below the desired count, and a security context that
+  runs as uid 65532 with a read-only root filesystem, no capabilities and no
+  service account token.
+- `k8s/service.yaml`: a ClusterIP service on port 80 to the named container port.
+  No load balancer annotation, because how traffic reaches the cluster is part of
+  the open cloud decision.
+- `k8s/configmap.yaml`: the settings `src/config.js` reads at startup. Nothing in
+  it is a secret.
+- `test/manifests.test.js`: five tests that read the probe paths out of the
+  Deployment, start the real service and check each path answers 200, plus checks
+  on the security context, the resource blocks and the port wiring.
+- A `manifests` job in CI that installs kubeconform and validates every file with
+  `-strict`, and a `make k8s-check` target that does the same locally.
+
+**Why**
+
+The probes are the part of a Deployment that fails quietly. A liveness probe
+pointing at an endpoint that needs a database restarts a healthy pod during an
+outage, and a readiness probe that always says yes sends traffic to a pod that
+cannot serve it. Writing the manifests against the endpoints the service actually
+serves, and then testing that link, is the cheapest way to keep them honest.
+Keeping the image reference local and the service ClusterIP keeps the whole thing
+provider neutral until the cloud decision is made.
+
+**How I checked it**
+
+- `kubeconform -strict -summary`: 4 resources in 4 files, valid, 0 invalid, 0
+  errors.
+- `node --test`: 17 pass, 0 fail (12 service tests plus 5 manifest tests).
+- `make k8s-check` passes locally with kubeconform 0.8.0.
+- Nothing was deployed. There is no cluster yet; the kind cluster arrives on day
+  10, which is when these manifests first run against a real API server.

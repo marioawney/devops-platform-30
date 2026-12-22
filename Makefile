@@ -19,4 +19,7 @@ tf-check:
 		(cd $$dir && terraform init -backend=false -input=false >/dev/null && terraform validate -no-color && terraform test -no-color) || exit 1; \
 	done
 
-.PHONY: run test check image image-run tf-check
+k8s-check:
+	kubeconform -strict -summary -output text k8s/
+
+.PHONY: run test check image image-run tf-check k8s-check
