@@ -40,8 +40,18 @@ jobs:
           curl -sSL -o kubeconform.tar.gz https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
           tar xzf kubeconform.tar.gz kubeconform
           sudo mv kubeconform /usr/local/bin/
-      - name: Validate the manifests
-        run: kubeconform -strict -summary -output text k8s/
+      - name: Install kustomize
+        run: |
+          curl -sSL -o kustomize.tar.gz https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.8.3/kustomize_v5.8.3_linux_amd64.tar.gz
+          tar xzf kustomize.tar.gz kustomize
+          sudo mv kustomize /usr/local/bin/
+      - name: Render and validate the base and every overlay
+        run: |
+          set -euo pipefail
+          for dir in k8s/base k8s/dev k8s/staging; do
+            echo "== $dir"
+            kustomize build "$dir" | kubeconform -strict -summary -output text -
+          done
 
   terraform:
     name: terraform
