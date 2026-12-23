@@ -20,7 +20,7 @@ tf-check:
 	done
 
 k8s-check:
-	for dir in k8s/base k8s/overlays/dev k8s/overlays/staging; do \
+	for dir in k8s/base k8s/dev k8s/staging; do \
 		kustomize build $$dir | kubeconform -strict -summary -output text - || exit 1; \
 	done
 

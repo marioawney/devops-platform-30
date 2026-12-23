@@ -227,9 +227,9 @@ provider neutral until the cloud decision is made.
 
 - `k8s/base/`: the four manifests from yesterday moved into a kustomize base,
   with a kustomization file that lists them and adds the project label.
-- `k8s/overlays/dev`: one replica, `dev-` name prefix, image tag pinned to
+- `k8s/dev`: one replica, `dev-` name prefix, image tag pinned to
   `0.1.0`, and debug logging through a patch on the ConfigMap.
-- `k8s/overlays/staging`: two replicas, `staging-` prefix, the same pinned tag,
+- `k8s/staging`: two replicas, `staging-` prefix, the same pinned tag,
   info logging.
 - The manifests job in CI now installs kustomize and renders the base and both
   overlays before validating them, so a patch that breaks a render fails the

@@ -165,8 +165,8 @@ The manifests are a kustomize base with one overlay per environment:
 
 | Overlay | Replicas | Log level | Object prefix | Image |
 | --- | --- | --- | --- | --- |
-| `k8s/overlays/dev` | 1 | debug | `dev-` | pinned tag `0.1.0` |
-| `k8s/overlays/staging` | 2 | info | `staging-` | pinned tag `0.1.0` |
+| `k8s/dev` | 1 | debug | `dev-` | pinned tag `0.1.0` |
+| `k8s/staging` | 2 | info | `staging-` | pinned tag `0.1.0` |
 
 The base deliberately leaves the image tag at the local build tag. The overlay
 pins the tag, so the environment, not the base, decides which image runs, and
@@ -195,7 +195,8 @@ src/            the service: config, logging, task store, routes, entrypoint
 test/           node:test suites, one server per test
 terraform/      bootstrap for remote state, modules/network for the VPC, backend example
 k8s/base/       plain Kubernetes manifests, the kustomize base
-k8s/overlays/   one overlay per environment: dev and staging
+k8s/dev/        the development overlay
+k8s/staging/    the staging overlay
 .github/        the CI workflows
 Dockerfile      distroless Node 22 on Debian 13, numeric non-root user
 Makefile        run, test, check, image, tf-check
