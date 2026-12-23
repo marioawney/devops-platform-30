@@ -1,0 +1,29 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Staging: two replicas, the same pinned release tag as development for now, and
+# info logging. This is the environment that should look like production, so it
+# is the one that gets the rolling update and the full replica count.
+namespace: devops-platform
+
+namePrefix: staging-
+
+resources:
+  - ../base
+
+replicas:
+  - name: task-service
+    count: 2
+
+images:
+  - name: devops-platform-30
+    newTag: "0.1.0"
+
+patches:
+  - target:
+      kind: ConfigMap
+      name: task-service-config
+    patch: |-
+      - op: replace
+        path: /data/LOG_LEVEL
+        value: info
