@@ -220,3 +220,39 @@ provider neutral until the cloud decision is made.
 - `make k8s-check` passes locally with kubeconform 0.8.0.
 - Nothing was deployed. There is no cluster yet; the kind cluster arrives on day
   10, which is when these manifests first run against a real API server.
+
+## Day 8, 23 December 2026
+
+**What I added**
+
+- `k8s/base/`: the four manifests from yesterday moved into a kustomize base,
+  with a kustomization file that lists them and adds the project label.
+- `k8s/overlays/dev`: one replica, `dev-` name prefix, image tag pinned to
+  `0.1.0`, and debug logging through a patch on the ConfigMap.
+- `k8s/overlays/staging`: two replicas, `staging-` prefix, the same pinned tag,
+  info logging.
+- The manifests job in CI now installs kustomize and renders the base and both
+  overlays before validating them, so a patch that breaks a render fails the
+  build rather than the apply. `make k8s-check` does the same locally.
+- The architecture diagram in the README no longer names ECR and k3s, because
+  the cloud choice is still open. It shows a registry and a cluster instead.
+
+**Why**
+
+One set of manifests cannot serve two environments without becoming a pile of
+conditionals. The base stays environment free, and each overlay states the three
+things that actually differ: how many pods, which image tag, and how much the
+service logs. Pinning the tag in the overlay rather than the base is the part
+that matters later, when the deploy pipeline rewrites that tag to a commit sha
+and the file becomes the record of what is running where.
+
+**How I checked it**
+
+- `kustomize build` for the base and both overlays, piped into
+  `kubeconform -strict`: 4 resources each, all valid, 0 errors.
+- Rendered output inspected: dev comes out as `dev-task-service` with 1 replica,
+  `LOG_LEVEL: debug` and `image: devops-platform-30:0.1.0`; staging comes out as
+  `staging-task-service` with 2 replicas.
+- `node --test`: 17 pass, 0 fail, including the manifest tests, which now read
+  the base rather than the old path.
+- Nothing was applied. No cluster, no credentials.

@@ -4,13 +4,14 @@ A 30-day build of a production-shaped platform on AWS: a small service, its
 infrastructure written in Terraform, delivery to Kubernetes through a real
 pipeline, and Prometheus and Grafana on top of it.
 
-**Status: day 7 of 30 (22 December 2026).** The service, its tests and the CI
+**Status: day 8 of 30 (23 December 2026).** The service, its tests and the CI
 workflow are in place, the pipeline lints the Dockerfile, scans the image and
 publishes it to GHCR, the Terraform for remote state and for the network is
-written and tested, and the Kubernetes manifests are written and validated.
-Nothing has been applied to a cloud account yet: the Terraform here is a
-reference implementation you run yourself. Day 5, the registry and the OIDC
-role, is waiting on one decision, and the plan table says so.
+written and tested, and the Kubernetes manifests are written, split into a base
+with dev and staging overlays, and validated. Nothing has been applied to a
+cloud account yet: the Terraform here is a reference implementation you run
+yourself. Day 5, the registry and the OIDC role, is waiting on one decision, and
+the plan table says so.
 
 ## Why this repo
 
@@ -160,6 +161,19 @@ of `deployment.yaml`, starts the real service and asserts every one of those
 paths answers 200, so renaming an endpoint cannot leave a Deployment probing a
 path that no longer exists.
 
+The manifests are a kustomize base with one overlay per environment:
+
+| Overlay | Replicas | Log level | Object prefix | Image |
+| --- | --- | --- | --- | --- |
+| `k8s/overlays/dev` | 1 | debug | `dev-` | pinned tag `0.1.0` |
+| `k8s/overlays/staging` | 2 | info | `staging-` | pinned tag `0.1.0` |
+
+The base deliberately leaves the image tag at the local build tag. The overlay
+pins the tag, so the environment, not the base, decides which image runs, and
+the name prefix means a dev object can never collide with a staging one in the
+same cluster. Both overlays render to valid manifests in CI, which is also where
+a broken patch would show up before anyone applies it.
+
 ## Architecture today
 
 Solid lines exist in this repository now. Dashed lines are scheduled work.
@@ -169,8 +183,8 @@ flowchart LR
     client["Client"] --> svc["task-service<br/>/healthz /readyz /api/v1/tasks"]
     push["Push to main"] --> ci["GitHub Actions<br/>syntax check, tests, image build"]
     ci --> image["Container image"]
-    image -. "day 5: push to ECR" .-> ecr["Amazon ECR"]
-    ecr -. "day 6: deploy" .-> k3s["k3s on EC2"]
+    image -. "registry, pending the cloud choice" .-> registry["Container registry"]
+    registry -. "cluster, local kind first" .-> k3s["Kubernetes cluster"]
     k3s -. "day 14: scrape and chart" .-> obs["Prometheus + Grafana"]
 ```
 
@@ -180,7 +194,8 @@ flowchart LR
 src/            the service: config, logging, task store, routes, entrypoint
 test/           node:test suites, one server per test
 terraform/      bootstrap for remote state, modules/network for the VPC, backend example
-k8s/            plain Kubernetes manifests for the service
+k8s/base/       plain Kubernetes manifests, the kustomize base
+k8s/overlays/   one overlay per environment: dev and staging
 .github/        the CI workflows
 Dockerfile      distroless Node 22 on Debian 13, numeric non-root user
 Makefile        run, test, check, image, tf-check
@@ -201,7 +216,7 @@ repository still works and the change is verifiable.
 | 5 | Registry and identity | Registry module and a GitHub Actions OIDC role, so no long lived cloud keys exist | pending on cloud choice |
 | 6 | Compute as code | One EC2 instance running k3s, provisioned by Terraform with cloud-init, reachable through SSM, no SSH port open | planned |
 | 7 | Kubernetes manifests | Deployment, Service, ConfigMap, probes wired to the real endpoints, requests and limits, restricted security context, checked with kubeconform and a probe test | done |
-| 8 | Kustomize overlays | dev and staging overlays with pinned image tags and replica counts | planned |
+| 8 | Kustomize overlays | base plus dev and staging overlays with pinned image tags, replica counts, name prefixes and per environment config, rendered and validated in CI | done |
 | 9 | Helm chart | Chart for the service with per-environment values, `helm lint` and `helm template` in CI | planned |
 | 10 | Local cluster | kind cluster script and a smoke test against it in CI | planned |
 | 11 | Deploy pipeline | Build, scan, push, roll out to k3s from Actions, gated on `kubectl rollout status` | planned |

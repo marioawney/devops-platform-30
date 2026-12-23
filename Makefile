@@ -20,6 +20,8 @@ tf-check:
 	done
 
 k8s-check:
-	kubeconform -strict -summary -output text k8s/
+	for dir in k8s/base k8s/overlays/dev k8s/overlays/staging; do \
+		kustomize build $$dir | kubeconform -strict -summary -output text - || exit 1; \
+	done
 
 .PHONY: run test check image image-run tf-check k8s-check
