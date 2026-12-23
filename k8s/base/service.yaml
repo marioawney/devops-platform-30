@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: task-service
+  namespace: devops-platform
+  labels:
+    app.kubernetes.io/name: task-service
+spec:
+  # ClusterIP on purpose: how traffic reaches the cluster is a cloud decision
+  # and it is still open. No load balancer annotation here.
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: task-service
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
