@@ -1,0 +1,31 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Development: one replica, a pinned release tag, and debug logging. The prefix
+# keeps a dev object from ever colliding with a staging one in the same cluster.
+namespace: devops-platform
+
+namePrefix: dev-
+
+resources:
+  - ../base
+
+replicas:
+  - name: task-service
+    count: 1
+
+images:
+  # The tag is pinned here, not in the base, so the environment decides which
+  # image it runs. When the deploy day lands, the pipeline rewrites this tag to
+  # the commit sha and the file stays the record of what was last released.
+  - name: devops-platform-30
+    newTag: "0.1.0"
+
+patches:
+  - target:
+      kind: ConfigMap
+      name: task-service-config
+    patch: |-
+      - op: replace
+        path: /data/LOG_LEVEL
+        value: debug
