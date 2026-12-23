@@ -166,11 +166,10 @@ The manifests are a kustomize base with one overlay per environment:
 | Overlay | Replicas | Log level | Object prefix | Image |
 | --- | --- | --- | --- | --- |
 | `k8s/dev` | 1 | debug | `dev-` | pinned tag `0.1.0` |
+| `k8s/staging` | 2 | info | `staging-` | pinned tag `0.1.0` |
 
-A staging overlay with two replicas is written and validated locally but not
-committed yet: GitHub's upload page failed repeatedly on that one directory
-today, and a broken publish is not worth a wrong file. It is the first thing to
-land tomorrow.
+`k8s/staging` is the same shape with two replicas, the `staging-` prefix and
+info logging. Both overlays render and validate in CI.
 
 The base deliberately leaves the image tag at the local build tag. The overlay
 pins the tag, so the environment, not the base, decides which image runs, and
@@ -220,7 +219,7 @@ repository still works and the change is verifiable.
 | 5 | Registry and identity | Registry module and a GitHub Actions OIDC role, so no long lived cloud keys exist | pending on cloud choice |
 | 6 | Compute as code | One EC2 instance running k3s, provisioned by Terraform with cloud-init, reachable through SSM, no SSH port open | planned |
 | 7 | Kubernetes manifests | Deployment, Service, ConfigMap, probes wired to the real endpoints, requests and limits, restricted security context, checked with kubeconform and a probe test | done |
-| 8 | Kustomize overlays | base plus a dev overlay with a pinned image tag, replica count, name prefix and per environment config, rendered and validated in CI. Staging overlay written, publish pending | done |
+| 8 | Kustomize overlays | base plus dev and staging overlays with pinned image tags, replica counts, name prefixes and per environment config, rendered and validated in CI | done |
 | 9 | Helm chart | Chart for the service with per-environment values, `helm lint` and `helm template` in CI | planned |
 | 10 | Local cluster | kind cluster script and a smoke test against it in CI | planned |
 | 11 | Deploy pipeline | Build, scan, push, roll out to k3s from Actions, gated on `kubectl rollout status` | planned |

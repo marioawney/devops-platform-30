@@ -229,9 +229,9 @@ provider neutral until the cloud decision is made.
   with a kustomization file that lists them and adds the project label.
 - `k8s/dev`: one replica, `dev-` name prefix, image tag pinned to
   `0.1.0`, and debug logging through a patch on the ConfigMap.
-- A staging overlay (two replicas, `staging-` prefix, info logging) written and
-  validated locally. It did not land: the upload page returned an error on that
-  directory every time, so it is committed tomorrow rather than forced.
+- `k8s/staging`: two replicas, `staging-` prefix, the same pinned tag, info
+  logging. It landed through a pull request after the upload page refused the
+  directory on the first attempts.
 - The manifests job in CI now installs kustomize and renders the base and both
   overlays before validating them, so a patch that breaks a render fails the
   build rather than the apply. `make k8s-check` does the same locally.
@@ -253,7 +253,7 @@ and the file becomes the record of what is running where.
   `kubeconform -strict`: 4 resources each, all valid, 0 errors.
 - Rendered output inspected: dev comes out as `dev-task-service` with 1 replica,
   `LOG_LEVEL: debug` and `image: devops-platform-30:0.1.0`; staging comes out as
-  `staging-task-service` with 2 replicas locally.
+  `staging-task-service` with 2 replicas.
 - `node --test`: 17 pass, 0 fail, including the manifest tests, which now read
   the base rather than the old path.
 - Nothing was applied. No cluster, no credentials.
