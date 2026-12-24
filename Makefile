@@ -19,9 +19,19 @@ tf-check:
 		(cd $$dir && terraform init -backend=false -input=false >/dev/null && terraform validate -no-color && terraform test -no-color) || exit 1; \
 	done
 
-k8s-check:
-	for dir in k8s/base k8s/dev; do \
-		kustomize build $$dir | kubeconform -strict -summary -output text - || exit 1; \
+helm-check:
+	helm lint charts/task-service
+	for values in "" "-f charts/task-service/values-dev.yaml" "-f charts/task-service/values-staging.yaml"; do \
+		helm template task-service charts/task-service $$values > /tmp/helm-render.yaml || exit 1; \
+		test -s /tmp/helm-render.yaml || { echo "empty render with $$values"; exit 1; }; \
+		kubeconform -strict -summary -output text /tmp/helm-render.yaml || exit 1; \
 	done
 
-.PHONY: run test check image image-run tf-check k8s-check
+k8s-check:
+	for dir in k8s/base k8s/dev k8s/staging; do \
+		kustomize build $$dir > /tmp/k8s-render.yaml || exit 1; \
+		test -s /tmp/k8s-render.yaml || { echo "empty render from $$dir"; exit 1; }; \
+		kubeconform -strict -summary -output text /tmp/k8s-render.yaml || exit 1; \
+	done
+
+.PHONY: run test check image image-run tf-check k8s-check helm-check

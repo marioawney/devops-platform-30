@@ -4,14 +4,14 @@ A 30-day build of a production-shaped platform on AWS: a small service, its
 infrastructure written in Terraform, delivery to Kubernetes through a real
 pipeline, and Prometheus and Grafana on top of it.
 
-**Status: day 8 of 30 (23 December 2026).** The service, its tests and the CI
+**Status: day 9 of 30 (24 December 2026).** The service, its tests and the CI
 workflow are in place, the pipeline lints the Dockerfile, scans the image and
 publishes it to GHCR, the Terraform for remote state and for the network is
-written and tested, and the Kubernetes manifests are split into a kustomize base
-with a dev overlay, validated in CI. Nothing has been applied to a
-cloud account yet: the Terraform here is a reference implementation you run
-yourself. Day 5, the registry and the OIDC role, is waiting on one decision, and
-the plan table says so.
+written and tested, the Kubernetes manifests are a kustomize base with dev and
+staging overlays, and the same service is packaged as a Helm chart with values
+per environment. Nothing has been applied to a cloud account yet: the Terraform
+here is a reference implementation you run yourself. Day 5, the registry and the
+OIDC role, is waiting on one decision, and the plan table says so.
 
 ## Why this repo
 
@@ -177,6 +177,36 @@ the name prefix means a dev object can never collide with a staging one in the
 same cluster. Both overlays render to valid manifests in CI, which is also where
 a broken patch would show up before anyone applies it.
 
+## Helm chart
+
+`charts/task-service` packages the same service for anyone who wants to install
+it: `helm install` on any cluster, no knowledge of this repository's layout.
+
+| File | What it holds |
+| --- | --- |
+| `values.yaml` | The smallest thing that runs: one replica, image tag `0.1.0`, info logging, requests and limits |
+| `values-dev.yaml` | One replica and debug logging |
+| `values-staging.yaml` | Two replicas, info logging, more room |
+| `templates/` | Deployment, Service, ConfigMap and NOTES, all driven by the values |
+
+Two things the chart does on purpose. It refuses to run an unpinned image: the
+tag is a value with no `latest` default, because an install should name the
+image it runs. And it carries the same restricted security context as the
+kustomize base, so installing the chart into a namespace that enforces the
+restricted profile works rather than getting rejected.
+
+Kustomize overlays and the chart exist side by side, and that is a deliberate
+split rather than an accident:
+
+| Use | Tool | Why |
+| --- | --- | --- |
+| This repository's own dev and staging environments | kustomize overlays | The environment differences stay next to the manifests and review as a small diff |
+| Handing the service to another cluster or another team | Helm chart | One versioned artifact with values, installable without this repository |
+
+CI lints the chart and renders it three times, once per values file, then
+validates every rendered object with kubeconform. A template that breaks, or a
+render that comes out empty, fails the build.
+
 ## Architecture today
 
 Solid lines exist in this repository now. Dashed lines are scheduled work.
@@ -199,6 +229,7 @@ test/           node:test suites, one server per test
 terraform/      bootstrap for remote state, modules/network for the VPC, backend example
 k8s/base/       plain Kubernetes manifests, the kustomize base
 k8s/dev/        the development overlay
+charts/         the Helm chart for the service, with values per environment
 .github/        the CI workflows
 Dockerfile      distroless Node 22 on Debian 13, numeric non-root user
 Makefile        run, test, check, image, tf-check
@@ -220,7 +251,7 @@ repository still works and the change is verifiable.
 | 6 | Compute as code | One EC2 instance running k3s, provisioned by Terraform with cloud-init, reachable through SSM, no SSH port open | planned |
 | 7 | Kubernetes manifests | Deployment, Service, ConfigMap, probes wired to the real endpoints, requests and limits, restricted security context, checked with kubeconform and a probe test | done |
 | 8 | Kustomize overlays | base plus dev and staging overlays with pinned image tags, replica counts, name prefixes and per environment config, rendered and validated in CI | done |
-| 9 | Helm chart | Chart for the service with per-environment values, `helm lint` and `helm template` in CI | planned |
+| 9 | Helm chart | Chart for the service with values per environment, linted and rendered three ways in CI, each render validated with kubeconform | done |
 | 10 | Local cluster | kind cluster script and a smoke test against it in CI | planned |
 | 11 | Deploy pipeline | Build, scan, push, roll out to k3s from Actions, gated on `kubectl rollout status` | planned |
 | 12 | Safe rollouts | Rolling update settings, PodDisruptionBudget, readiness gates, a rehearsed rollback | planned |

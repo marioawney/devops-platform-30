@@ -257,3 +257,41 @@ and the file becomes the record of what is running where.
 - `node --test`: 17 pass, 0 fail, including the manifest tests, which now read
   the base rather than the old path.
 - Nothing was applied. No cluster, no credentials.
+
+## Day 9, 24 December 2026
+
+**What I added**
+
+- `charts/task-service`: a Helm chart for the service. Deployment, Service,
+  ConfigMap and NOTES, driven entirely by values, with the same restricted
+  security context as the kustomize base and a pinned image tag by default.
+- `values.yaml` for the defaults, `values-dev.yaml` for one replica and debug
+  logging, `values-staging.yaml` for two replicas and more headroom. They mirror
+  the kustomize overlays so the two ways of deploying cannot quietly drift.
+- A `helm-check` make target and CI steps that lint the chart and render it three
+  times, once per values file, validating each render with kubeconform.
+- A guard I added after testing found the hole: `kubeconform` is happy with an
+  empty stream, so a check that pipes a broken render into it reports success and
+  validates nothing. Both the kustomize and the helm checks now write the render
+  to a file first and fail if it is empty.
+
+**Why**
+
+The overlays answer "how does this repository run its own environments". They do
+not answer "how does someone else install this". A chart does, and writing one
+forced the values to be explicit about what actually varies: replicas, tag, log
+level, resources. The empty-render guard matters more than it sounds: a check
+that passes on nothing is worse than no check, because it tells you the opposite
+of the truth.
+
+**How I checked it**
+
+- `helm lint charts/task-service` on Helm v4.3.3: one chart linted, none failed.
+  The only message is the INFO that an icon is recommended.
+- `helm template` for the defaults, dev values and staging values, each piped
+  through `kubeconform -strict`: 3 resources per render, all valid.
+- Rendered staging inspected by hand: 2 replicas, image
+  `devops-platform-30:0.1.0`, `LOG_LEVEL: "info"`.
+- `make helm-check` and `make k8s-check` both pass, and both now fail on an empty
+  render. The 17 node tests still pass.
+- Nothing was installed anywhere. There is no cluster yet.
