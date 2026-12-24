@@ -50,7 +50,23 @@ jobs:
           set -euo pipefail
           for dir in k8s/base k8s/dev k8s/staging; do
             echo "== $dir"
-            kustomize build "$dir" | kubeconform -strict -summary -output text -
+            kustomize build "$dir" > /tmp/render.yaml
+            test -s /tmp/render.yaml || { echo "empty render from $dir"; exit 1; }
+            kubeconform -strict -summary -output text /tmp/render.yaml
+          done
+      - uses: azure/setup-helm@v5.1.0
+        with:
+          version: v4.3.3
+      - name: Lint the chart
+        run: helm lint charts/task-service
+      - name: Render and validate the chart for each environment
+        run: |
+          set -euo pipefail
+          for values in "" "-f charts/task-service/values-dev.yaml" "-f charts/task-service/values-staging.yaml"; do
+            echo "== values: ${values:-defaults}"
+            helm template task-service charts/task-service $values > /tmp/render.yaml
+            test -s /tmp/render.yaml || { echo "empty render with ${values:-defaults}"; exit 1; }
+            kubeconform -strict -summary -output text /tmp/render.yaml
           done
 
   terraform:
