@@ -1,0 +1,6 @@
+# Development: one replica and debug logging, the same shape as the kustomize
+# dev overlay so the two ways of deploying cannot drift apart unnoticed.
+replicaCount: 1
+
+config:
+  logLevel: debug

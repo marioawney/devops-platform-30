@@ -1,0 +1,66 @@
+# Defaults. They are deliberately the smallest thing that runs: one replica, the
+# local image tag, info logging. An environment overrides what it needs in its own
+# values file.
+
+replicaCount: 1
+
+image:
+  repository: devops-platform-30
+  # A tag, never latest: an install has to name the exact image it runs.
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 80
+
+config:
+  serviceName: devops-platform-30
+  port: 8080
+  logLevel: info
+  shutdownTimeoutMs: 10000
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 250m
+    memory: 128Mi
+
+# The pod security context matches the restricted profile the namespace enforces,
+# and the container user is the distroless nonroot id.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+probes:
+  liveness:
+    path: /healthz
+    initialDelaySeconds: 5
+    periodSeconds: 10
+  readiness:
+    path: /readyz
+    initialDelaySeconds: 2
+    periodSeconds: 5
+  startup:
+    path: /healthz
+    periodSeconds: 2
+    failureThreshold: 15
+
+podAnnotations: {}
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

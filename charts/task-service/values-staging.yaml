@@ -1,0 +1,13 @@
+# Staging: two replicas, info logging, and a little more room than development.
+replicaCount: 2
+
+config:
+  logLevel: info
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 96Mi
+  limits:
+    cpu: 500m
+    memory: 192Mi
