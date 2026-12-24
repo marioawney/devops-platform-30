@@ -1,0 +1,7 @@
+{{ include "task-service.fullname" . }} is installed with {{ .Values.replicaCount }} replica(s)
+running image {{ .Values.image.repository }}:{{ .Values.image.tag }}.
+
+Check it:
+  kubectl get pods -l app.kubernetes.io/instance={{ .Release.Name }}
+  kubectl port-forward svc/{{ include "task-service.fullname" . }} 8080:{{ .Values.service.port }}
+  curl -s localhost:8080/healthz
