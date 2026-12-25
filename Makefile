@@ -1,4 +1,4 @@
-VERSION := $(shell node -p "require('./package.json').version")
+VERSION := $(shell node -p "JSON.parse(require('fs').readFileSync('package.json','utf8')).version")
 IMAGE := devops-platform-30:$(VERSION)
 
 run:

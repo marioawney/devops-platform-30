@@ -14,7 +14,11 @@ PORT=18080
 
 cd "$(dirname "$0")/.."
 
-VERSION="$(node -p "require('./package.json').version")"
+VERSION="$(node -p "JSON.parse(require('fs').readFileSync('package.json','utf8')).version")"
+if [ -z "${VERSION}" ]; then
+  echo "could not read version from package.json" >&2
+  exit 1
+fi
 IMAGE="devops-platform-30:${VERSION}"
 
 cleanup() {

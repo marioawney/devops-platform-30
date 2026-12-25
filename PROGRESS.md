@@ -346,7 +346,11 @@ runner hit `Permission denied`. It is now invoked as `bash kind-smoke.sh`
 everywhere, which does not depend on the mode of the file. The manifests job also
 failed on a transient `kubeconform` schema download from raw.githubusercontent.com;
 that job now retries the validation three times before failing, because a network
-hiccup should not read as a broken manifest.
+hiccup should not read as a broken manifest. The smoke script then failed on the
+runner reading its version with `require('./package.json')` inside `node -p`,
+which resolves against the eval context rather than the working directory on that
+Node build; it now reads the file with `fs.readFileSync` and exits with a clear
+message if the version comes back empty.
 
 **What I would do differently**
 
