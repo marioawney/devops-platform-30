@@ -23,7 +23,7 @@ tf-check:
 	done
 
 kind-smoke:
-	./kind-smoke.sh
+	bash kind-smoke.sh
 
 helm-check:
 	helm lint charts/task-service

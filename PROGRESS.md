@@ -338,6 +338,16 @@ one it built.
   by the `kind` CI job on the runner, which has Docker. I am not going to claim a
   local rollout I did not run.
 
+**What CI found**
+
+The first run was red, twice, and both were worth knowing. The smoke script was
+committed through the web upload, which does not keep the executable bit, so the
+runner hit `Permission denied`. It is now invoked as `bash kind-smoke.sh`
+everywhere, which does not depend on the mode of the file. The manifests job also
+failed on a transient `kubeconform` schema download from raw.githubusercontent.com;
+that job now retries the validation three times before failing, because a network
+hiccup should not read as a broken manifest.
+
 **What I would do differently**
 
 Pin the image tag in one place and let everything else read it. The Makefile, the
