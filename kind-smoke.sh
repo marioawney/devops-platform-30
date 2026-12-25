@@ -12,7 +12,7 @@ DEPLOYMENT="dev-task-service"
 SERVICE="dev-task-service"
 PORT=18080
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")"
 
 VERSION="$(node -p "JSON.parse(require('fs').readFileSync('package.json','utf8')).version")"
 if [ -z "${VERSION}" ]; then
