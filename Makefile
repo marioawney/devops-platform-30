@@ -1,3 +1,6 @@
+VERSION := $(shell node -p "require('./package.json').version")
+IMAGE := devops-platform-30:$(VERSION)
+
 run:
 	PORT=8080 node src/server.js
 
@@ -8,16 +11,19 @@ check:
 	for f in $$(git ls-files "src/*.js" "test/*.js"); do node --check "$$f"; done
 
 image:
-	docker build -t devops-platform-30:local .
+	docker build -t $(IMAGE) .
 
 image-run:
-	docker run --rm -p 8080:8080 devops-platform-30:local
+	docker run --rm -p 8080:8080 $(IMAGE)
 
 tf-check:
 	terraform fmt -check -recursive terraform/
 	for dir in terraform/bootstrap terraform/modules/network; do \
 		(cd $$dir && terraform init -backend=false -input=false >/dev/null && terraform validate -no-color && terraform test -no-color) || exit 1; \
 	done
+
+kind-smoke:
+	./kind-smoke.sh
 
 helm-check:
 	helm lint charts/task-service
@@ -34,4 +40,4 @@ k8s-check:
 		kubeconform -strict -summary -output text /tmp/k8s-render.yaml || exit 1; \
 	done
 
-.PHONY: run test check image image-run tf-check k8s-check helm-check
+.PHONY: run test check image image-run tf-check k8s-check helm-check kind-smoke

@@ -73,12 +73,32 @@ curl -s -X POST localhost:8080/api/v1/tasks \
 With Docker:
 
 ```bash
-make image            # docker build -t devops-platform-30:local .
-make image-run        # docker run --rm -p 8080:8080 devops-platform-30:local
+make image            # docker build -t devops-platform-30:0.1.0 .
+make image-run        # docker run --rm -p 8080:8080 devops-platform-30:0.1.0
 ```
 
 Configuration is environment variables only: `PORT`, `HOST`, `SERVICE_NAME`,
 `SERVICE_VERSION`, `LOG_LEVEL`, `MAX_BODY_BYTES`, `SHUTDOWN_TIMEOUT_MS`.
+
+## Run it in a cluster
+
+```bash
+make kind-smoke
+```
+
+That builds `devops-platform-30:<package.json version>`, creates a kind cluster,
+loads the image into it, applies `k8s/dev`, waits for the rollout, port-forwards
+the service and checks `/healthz`, `/readyz`, then creates a task through the
+service and reads it back. It deletes the cluster on exit, including on failure.
+
+The tag is the part that bites. The manifests pin `devops-platform-30:0.1.0`,
+so the script reads the version from `package.json`, builds exactly that tag and
+fails with a clear message if the rendered manifests ask for something else.
+`imagePullPolicy: IfNotPresent` is what lets a locally loaded image satisfy the
+pod; with `Always` the kubelet would try a registry that does not have this tag.
+
+The CI job `kind` runs the same script on every push, so the manifests are
+exercised against a real API server rather than only validated against schemas.
 
 ## Infrastructure state
 
@@ -252,7 +272,7 @@ repository still works and the change is verifiable.
 | 7 | Kubernetes manifests | Deployment, Service, ConfigMap, probes wired to the real endpoints, requests and limits, restricted security context, checked with kubeconform and a probe test | done |
 | 8 | Kustomize overlays | base plus dev and staging overlays with pinned image tags, replica counts, name prefixes and per environment config, rendered and validated in CI | done |
 | 9 | Helm chart | Chart for the service with values per environment, linted and rendered three ways in CI, each render validated with kubeconform | done |
-| 10 | Local cluster | kind cluster script and a smoke test against it in CI | planned |
+| 10 | Local cluster | kind cluster script that builds the pinned image tag, loads it, applies the dev overlay, waits for the rollout and exercises the service through a port-forward, run in CI on every push | done |
 | 11 | Deploy pipeline | Build, scan, push, roll out to k3s from Actions, gated on `kubectl rollout status` | planned |
 | 12 | Safe rollouts | Rolling update settings, PodDisruptionBudget, readiness gates, a rehearsed rollback | planned |
 | 13 | Secrets | Sealed secrets for the service configuration, nothing plain in git | planned |
@@ -294,8 +314,8 @@ disabled by default or documented with its price before it is created.
 No infrastructure has been applied to a cloud account. There is no VPC in an
 account, no registry and no cluster: the registry and compute days are on hold
 until Mario decides between AWS and Azure, and anything provider specific gets
-written only after that. The manifests first run against a local kind cluster on
-day 10. The deployment pipeline and monitoring arrive on days 11 to 20. Nothing
+written only after that. The manifests now run against a kind cluster in
+CI on every push; nothing runs in a cloud account yet. The deployment pipeline and monitoring arrive on days 11 to 20. Nothing
 in this README claims otherwise, and the plan table is updated the day a piece
 lands, not before.
 

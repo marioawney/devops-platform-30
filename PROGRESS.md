@@ -295,3 +295,51 @@ of the truth.
 - `make helm-check` and `make k8s-check` both pass, and both now fail on an empty
   render. The 17 node tests still pass.
 - Nothing was installed anywhere. There is no cluster yet.
+
+## Day 10, 25 December 2026: the manifests meet a real API server
+
+**What I built**
+
+`kind-smoke.sh` and `make kind-smoke`: build the image, create a kind
+cluster, load the image into it, apply `k8s/dev`, wait for the rollout, reach the
+service through a port-forward, check both probes, then create a task through the
+service and read it back. The cluster is deleted on exit, including on failure.
+A `kind` job in `ci.yml` runs the same script on every push.
+
+**Why**
+
+Everything up to now validated YAML against a schema. A schema cannot tell you
+that the image tag the manifests ask for is a tag that exists, that the namespace
+in the overlay is the namespace the resources land in, or that the probes point at
+paths the process actually serves. Only an API server and a running pod can.
+
+**The bug this caught before it caught me**
+
+The Makefile built `devops-platform-30:local` while the chart defaults and the
+dev overlay both asked for `devops-platform-30:0.1.0`. Schema validation passes
+happily on that; the pod would have sat in `ImagePullBackOff` on a cluster with no
+registry. The image target now derives its tag from `package.json`, and the smoke
+script refuses to run if the rendered manifests ask for a different tag than the
+one it built.
+
+**How I checked it**
+
+- The tag mismatch is fixed at the source: `make -n image` prints
+  `docker build -t devops-platform-30:0.1.0 .`, and both the dev overlay render
+  and the Helm default render ask for `devops-platform-30:0.1.0`.
+- Renders still validate: `kustomize build` for base, dev and staging, each
+  non-empty and `kubeconform -strict` clean at 1.32, 4 resources each; the chart
+  render is clean at 3 resources; `helm lint` passes.
+- `npm test`: 17 passing.
+- `bash -n kind-smoke.sh` for syntax, and the script's own tag guard
+  reviewed against the actual render output.
+- What I could not do here: this machine has no Docker daemon, no kind and no
+  kubectl, so the cluster itself cannot be created locally. The rollout is proved
+  by the `kind` CI job on the runner, which has Docker. I am not going to claim a
+  local rollout I did not run.
+
+**What I would do differently**
+
+Pin the image tag in one place and let everything else read it. The Makefile, the
+chart defaults and the overlay each carried their own copy of the tag, and two of
+the three disagreed.
