@@ -100,6 +100,32 @@ pod; with `Always` the kubelet would try a registry that does not have this tag.
 The CI job `kind` runs the same script on every push, so the manifests are
 exercised against a real API server rather than only validated against schemas.
 
+## Deploy pipeline
+
+```bash
+make deploy-check IMAGE_REF=ghcr.io/marioawney/devops-platform-30:sha-<commit>
+```
+
+The pipeline is two workflows. `ci` builds, scans and, on `main`, pushes
+`ghcr.io/marioawney/devops-platform-30:sha-<commit>`. `deploy` is triggered by
+`ci` finishing and only runs when `ci` concluded successfully, so a commit that
+failed a check never reaches a cluster. It checks out that same sha, logs in to
+GHCR with the workflow token, and runs `deploy.sh`.
+
+`deploy.sh` does the part that is easy to fake: it waits for the pushed artifact
+to exist, creates a cluster, applies `k8s/dev`, points the deployment at the sha
+tag with a pull secret, then waits on `kubectl rollout status`. After the gate it
+compares the deployment's image to the one it asked for and fails if they differ,
+so "deployed" means the new pods are serving and they are the right pods. Then
+it port-forwards the service and checks `/healthz`, `/readyz` and a task round
+trip, and prints the image ID the pods actually pulled.
+
+Two deliberate limits. The cluster is kind, not k3s on a cloud instance: there is
+no cloud account to deploy into yet, so the pipeline proves the mechanism rather
+than a hosting decision. And the registry is GHCR, which is free for a public
+repository, rather than ECR or ACR, which would need the cloud choice Mario has
+not made.
+
 ## Infrastructure state
 
 Terraform's state is the record of what exists, and losing it means losing the
@@ -273,7 +299,7 @@ repository still works and the change is verifiable.
 | 8 | Kustomize overlays | base plus dev and staging overlays with pinned image tags, replica counts, name prefixes and per environment config, rendered and validated in CI | done |
 | 9 | Helm chart | Chart for the service with values per environment, linted and rendered three ways in CI, each render validated with kubeconform | done |
 | 10 | Local cluster | kind cluster script that builds the pinned image tag, loads it, applies the dev overlay, waits for the rollout and exercises the service through a port-forward, run in CI on every push | done |
-| 11 | Deploy pipeline | Build, scan, push, roll out to k3s from Actions, gated on `kubectl rollout status` | planned |
+| 11 | Deploy pipeline | Deploy workflow that runs only after ci passes, pulls the pushed sha image from GHCR into a cluster, gates on `kubectl rollout status` and checks the running image is the one it asked for | done |
 | 12 | Safe rollouts | Rolling update settings, PodDisruptionBudget, readiness gates, a rehearsed rollback | planned |
 | 13 | Secrets | Sealed secrets for the service configuration, nothing plain in git | planned |
 | 14 | Metrics | RED metrics with prom-client and a Prometheus scrape configuration | planned |

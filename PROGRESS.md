@@ -357,3 +357,52 @@ message if the version comes back empty.
 Pin the image tag in one place and let everything else read it. The Makefile, the
 chart defaults and the overlay each carried their own copy of the tag, and two of
 the three disagreed.
+
+## Day 11, 26 December 2026: a deploy that only ships what CI checked
+
+**What I built**
+
+A second workflow, `deploy.yml`, and `deploy.sh` behind it. `ci` builds, scans
+and, on `main`, pushes `ghcr.io/marioawney/devops-platform-30:sha-<commit>`.
+`deploy` is triggered by `ci` finishing, refuses to run unless `ci` concluded
+successfully, checks out that same sha, and rolls it out. `deploy.sh` waits for
+the pushed artifact to exist, creates a cluster, applies `k8s/dev`, points the
+deployment at the sha tag with a pull secret, and gates on
+`kubectl rollout status`. Then it checks the deployment's image is the one it
+asked for, port-forwards the service, and exercises `/healthz`, `/readyz` and a
+task round trip before printing the image ID the pods actually pulled.
+`make deploy-check IMAGE_REF=...` runs the same script by hand.
+
+**Why**
+
+Day 10 proved a locally built image runs in a cluster. That is not a deploy. A
+deploy takes an artifact that already passed the checks, from a registry, and
+puts it in front of traffic. Two things in that sentence are worth a day of work.
+The artifact must be the one that was tested, which is why the tag is the commit
+sha and the deploy never rebuilds. And "deployed" must mean the new pods are
+serving, which is why the rollout status gate is not optional and why the script
+compares the running image afterwards. A pipeline that returns before the pods
+are ready reports success while the old version takes the traffic, and nobody
+notices until someone reads the dashboard.
+
+**How I checked it**
+
+- `bash -n deploy.sh` for syntax, and the workflow parsed with a YAML loader:
+  one job, `workflow_run` on `ci` for `main`, `packages: read`.
+- The render the script applies was checked locally: `kustomize build k8s/dev` is
+  non-empty and clean under `kubeconform -strict`.
+- `npm test`: 17 passing. The manifests and chart checks in `ci` are unchanged
+  and still green.
+- The end to end path, artifact wait, pull secret, image swap, rollout gate,
+  probes and task round trip, runs in the `deploy` workflow on the runner. This
+  machine has no Docker or kubectl, so I could not run it here, and I am not
+  going to claim I did.
+
+**What it does not do yet**
+
+The cluster is kind on the runner, not k3s on an instance, because there is still
+no cloud account to deploy into. The registry is GHCR because it is free for a
+public repository and belongs to no cloud account. When the AWS or Azure decision
+lands, the registry and the cluster are what change; the gate, the sha pinning
+and the script stay. Rollbacks are day 12, and right now a bad deploy is undone
+by deploying the previous sha by hand.

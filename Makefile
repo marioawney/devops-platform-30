@@ -25,6 +25,11 @@ tf-check:
 kind-smoke:
 	bash kind-smoke.sh
 
+# IMAGE_REF is the pushed artifact to deploy, for example
+# make deploy-check IMAGE_REF=ghcr.io/marioawney/devops-platform-30:sha-abc123
+deploy-check:
+	bash deploy.sh "$(IMAGE_REF)"
+
 helm-check:
 	helm lint charts/task-service
 	for values in "" "-f charts/task-service/values-dev.yaml" "-f charts/task-service/values-staging.yaml"; do \
@@ -40,4 +45,4 @@ k8s-check:
 		kubeconform -strict -summary -output text /tmp/k8s-render.yaml || exit 1; \
 	done
 
-.PHONY: run test check image image-run tf-check k8s-check helm-check kind-smoke
+.PHONY: run test check image image-run tf-check k8s-check helm-check kind-smoke deploy-check
