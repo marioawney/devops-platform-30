@@ -30,6 +30,9 @@ kind-smoke:
 deploy-check:
 	bash deploy.sh "$(IMAGE_REF)"
 
+rollout-drill:
+	bash rollout-drill.sh
+
 helm-check:
 	helm lint charts/task-service
 	for values in "" "-f charts/task-service/values-dev.yaml" "-f charts/task-service/values-staging.yaml"; do \
@@ -45,4 +48,4 @@ k8s-check:
 		kubeconform -strict -summary -output text /tmp/k8s-render.yaml || exit 1; \
 	done
 
-.PHONY: run test check image image-run tf-check k8s-check helm-check kind-smoke deploy-check
+.PHONY: run test check image image-run tf-check k8s-check helm-check kind-smoke deploy-check rollout-drill

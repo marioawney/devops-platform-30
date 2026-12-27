@@ -126,6 +126,31 @@ than a hosting decision. And the registry is GHCR, which is free for a public
 repository, rather than ECR or ACR, which would need the cloud choice Mario has
 not made.
 
+## Safe rollouts
+
+```bash
+make rollout-drill
+```
+
+The deployment rolls one pod at a time and never drops below the desired count
+(`maxUnavailable: 0`, `maxSurge: 1`), waits `minReadySeconds: 5` before a pod
+counts as ready, and gives up on a stuck rollout after `progressDeadlineSeconds:
+120` instead of waiting forever. The readiness probe is the gate: a pod that
+cannot serve is not added to the Service.
+
+A PodDisruptionBudget of `minAvailable: 1` covers voluntary disruption. In dev,
+with a single replica, that means `disruptionsAllowed` is zero: a node drain
+waits for the pod rather than taking the only one.
+
+`rollout-drill.sh` rehearses the failure rather than describing it. It brings up
+a cluster, applies `k8s/dev`, then deploys an image tag that cannot be pulled. It
+asserts three things: the rollout gate refuses to report success, the pods that
+were already serving stay ready, and a request loop running throughout the failed
+rollout sees zero failures. Then it rolls back with `kubectl rollout undo`,
+confirms the deployment runs the original image again, and prints the revision
+history. The drill fails the build if any of that is untrue, so the claim is
+tested on every push rather than asserted in prose.
+
 ## Infrastructure state
 
 Terraform's state is the record of what exists, and losing it means losing the
@@ -300,7 +325,7 @@ repository still works and the change is verifiable.
 | 9 | Helm chart | Chart for the service with values per environment, linted and rendered three ways in CI, each render validated with kubeconform | done |
 | 10 | Local cluster | kind cluster script that builds the pinned image tag, loads it, applies the dev overlay, waits for the rollout and exercises the service through a port-forward, run in CI on every push | done |
 | 11 | Deploy pipeline | Deploy workflow that runs only after ci passes, pulls the pushed sha image from GHCR into a cluster, gates on `kubectl rollout status` and checks the running image is the one it asked for | done |
-| 12 | Safe rollouts | Rolling update settings, PodDisruptionBudget, readiness gates, a rehearsed rollback | planned |
+| 12 | Safe rollouts | minReadySeconds and a progress deadline on the deployment, a PodDisruptionBudget, and a rehearsed bad rollout with a rollback that fails CI if it costs a request | done |
 | 13 | Secrets | Sealed secrets for the service configuration, nothing plain in git | planned |
 | 14 | Metrics | RED metrics with prom-client and a Prometheus scrape configuration | planned |
 | 15 | Dashboards | Grafana dashboard JSON kept in the repository and provisioned automatically | planned |

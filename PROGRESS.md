@@ -406,3 +406,48 @@ public repository and belongs to no cloud account. When the AWS or Azure decisio
 lands, the registry and the cluster are what change; the gate, the sha pinning
 and the script stay. Rollbacks are day 12, and right now a bad deploy is undone
 by deploying the previous sha by hand.
+
+## Day 12, 27 December 2026: rehearsing the bad deploy instead of describing it
+
+**What I added**
+
+`minReadySeconds: 5` and `progressDeadlineSeconds: 120` on the deployment, a
+PodDisruptionBudget with `minAvailable: 1`, `rollout-drill.sh` behind
+`make rollout-drill`, and a `rollout` job in `ci` that runs the drill on every
+push. The chart picks the budget up through the base it already renders.
+
+**Why**
+
+Day 11 proved the pipeline ships the right image. It said nothing about what
+happens when the image is wrong, or when a node goes away underneath the pods.
+Two settings close most of that gap and one rehearsal proves it. minReadySeconds
+stops a container that comes up and dies immediately from counting as a finished
+rollout. The progress deadline turns a stuck rollout into a failure the gate can
+see instead of a wait that never ends. The budget stops a node drain from taking
+the last pod, which in dev means `disruptionsAllowed: 0`.
+
+The drill is the part worth the day. It applies `k8s/dev`, then deploys a tag
+that cannot be pulled, and asserts three things rather than eyeballing them: the
+rollout gate refuses to call it a success, the pods already serving stay ready,
+and a request loop that runs throughout the failed rollout sees zero failures.
+Then it rolls back and checks the deployment runs the original image again.
+
+**How I checked it**
+
+- Renders: base, dev and staging all build to 5 resources, each non-empty and
+  clean under `kubeconform -strict` at 1.32. The PDB renders as
+  `dev-task-service-pdb` in the dev overlay with `minAvailable: 1`.
+- `npm test`: 17 passing. `bash -n rollout-drill.sh` for syntax, and the workflow
+  parsed with a YAML loader.
+- The drill itself runs in the `rollout` CI job on a runner that has Docker. This
+  machine does not, so I could not run it here and I am not claiming I did.
+
+**What the drill deliberately does not assert**
+
+The rollback replaces the single serving pod, and a connection can land in the
+gap between that pod closing its listener and the endpoint being removed. The
+drill reports that number instead of asserting it. The fix is a preStop hook that
+delays the close, and the distroless image has no shell and no `sleep` binary, so
+it needs the newer lifecycle sleep action or a small change to how the process
+shuts down. That is the honest next step, not something to paper over with a
+tolerance in the assertion.
