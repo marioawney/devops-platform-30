@@ -8,7 +8,16 @@ metadata:
     app.kubernetes.io/part-of: devops-platform-30
 spec:
   replicas: 2
+  # Three revisions is enough for a rollback and small enough that a bad
+  # template is not kept around as clutter.
   revisionHistoryLimit: 3
+  # A pod has to stay ready for five seconds before it counts, so a container
+  # that comes up and dies immediately cannot be counted as a finished rollout.
+  minReadySeconds: 5
+  # If the new pods are not ready in two minutes, the rollout is marked failed
+  # instead of waiting forever. `kubectl rollout status` and the deploy gate both
+  # read this.
+  progressDeadlineSeconds: 120
   selector:
     matchLabels:
       app.kubernetes.io/name: task-service

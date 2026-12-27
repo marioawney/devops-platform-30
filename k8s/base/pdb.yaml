@@ -1,0 +1,17 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: task-service-pdb
+  namespace: devops-platform
+  labels:
+    app.kubernetes.io/name: task-service
+    app.kubernetes.io/part-of: devops-platform-30
+spec:
+  # One pod must stay up through a voluntary disruption: a node drain, a cluster
+  # upgrade, anything an operator or the platform does on purpose. In dev that
+  # means disruptionsAllowed is zero with a single replica, which is the point:
+  # the budget stops the drain instead of letting it take the only pod.
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: task-service
