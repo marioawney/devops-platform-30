@@ -451,3 +451,52 @@ delays the close, and the distroless image has no shell and no `sleep` binary, s
 it needs the newer lifecycle sleep action or a small change to how the process
 shuts down. That is the honest next step, not something to paper over with a
 tolerance in the assertion.
+
+## Day 13, 28 December 2026: the token that never reaches git
+
+**What I added**
+
+A write token the service actually enforces, and a way to get it into a cluster
+without writing it down. `POST /api/v1/tasks` now requires
+`Authorization: Bearer <token>` when `API_TOKEN` is set and answers 401 without
+it; reads stay open, and with no token set the endpoint behaves exactly as
+before. `seal-secret.sh` seals a value against the cluster's key with kubeseal,
+`sealed-secrets-drill.sh` rehearses the whole path in CI behind `make
+sealed-secrets-drill`, and the deployment reads the secret as an optional
+`secretRef`, in the chart as well as the kustomize base.
+
+**Why**
+
+"Secrets are encrypted" is easy to say and easy to get wrong: a committed
+Secret, a base64 blob treated as encryption, a token pasted into a ConfigMap. The
+only way to know the path works is to make the service depend on the secret and
+then check the behaviour changes when it is present. So the token is not
+decoration: without it a write is refused, with it a write succeeds, and the
+drill asserts both.
+
+**How I checked it**
+
+- The behaviour, locally and for real: with `API_TOKEN=localtest`, a POST
+  without the header answers 401, a POST with it answers 201, and GET answers
+  200 with the created task. `npm test` is 19 passing, including two new tests
+  for the token path.
+- Renders: base, dev and staging still build to 5 resources each and validate
+  clean under `kubeconform -strict`; the chart renders 3 resources and lints.
+  The secret reference renders as optional in the dev overlay.
+- The sealing path, the controller, the decryption into a normal Secret, the pod
+  picking the token up and the 401/201 checks all run in the `secrets` CI job on
+  a runner with Docker. This machine has no Docker or cluster, so I did not run
+  that here and I am not claiming I did.
+- The drill also greps the sealed file for the plain token and greps the whole
+  repository, and fails if either finds it. That is the claim "nothing plain in
+  git" turned into a check rather than a promise.
+
+**The trade I made on purpose**
+
+The secret reference is optional, so a cluster without the sealed secret runs
+with writes open. For a dev environment that keeps the day-10 to day-12 flows
+working without ceremony, and the drill checks both states so the open one is
+never a surprise. The moment this has a real audience the reference becomes
+required and the readiness probe should fail without it, which is the same
+discussion as day 12's preStop gap: a real environment's settings, not a dev
+one's.

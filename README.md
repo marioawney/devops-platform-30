@@ -151,6 +151,38 @@ confirms the deployment runs the original image again, and prints the revision
 history. The drill fails the build if any of that is untrue, so the claim is
 tested on every push rather than asserted in prose.
 
+## Secrets
+
+```bash
+# once, with kubectl pointed at the cluster
+./seal-secret.sh devops-platform task-service-secrets API_TOKEN=... > task-service-secrets.sealed.yaml
+kubectl apply -f task-service-secrets.sealed.yaml
+make sealed-secrets-drill     # the rehearsal, in a throwaway cluster
+```
+
+The service has one thing worth hiding: `API_TOKEN`. When it is set, `POST
+/api/v1/tasks` requires `Authorization: Bearer <token>` and answers 401 without
+it. Reads stay open. With no token set the endpoint behaves as it did before, so
+local development and the existing tests are unchanged.
+
+The token never appears in a manifest. `seal-secret.sh` builds the Secret with
+`kubectl create secret --dry-run` and pipes it straight into `kubeseal`, which
+encrypts it against the public key of the cluster's sealed-secrets controller.
+What you get back is safe to commit: only that cluster's private key can decrypt
+it, and the private key never leaves the cluster.
+
+`sealed-secrets-drill.sh` proves the whole path on every push. It installs the
+controller, applies `k8s/dev` with no secret present and checks writes are open,
+seals a freshly generated token, applies the sealed file, restarts the
+deployment, then asserts the API answers 401 without the token and 201 with it,
+that reads still work, that the plain token is absent from the sealed file, and
+that it appears in no file in the repository. Any of those false fails the build.
+
+The deployment reads the secret as `optional: true`, so a cluster that has not
+had it sealed yet still runs, with writes open. That is a deliberate trade for a
+dev environment, and it is the reason the drill checks both states rather than
+only the sealed one.
+
 ## Infrastructure state
 
 Terraform's state is the record of what exists, and losing it means losing the
@@ -326,7 +358,7 @@ repository still works and the change is verifiable.
 | 10 | Local cluster | kind cluster script that builds the pinned image tag, loads it, applies the dev overlay, waits for the rollout and exercises the service through a port-forward, run in CI on every push | done |
 | 11 | Deploy pipeline | Deploy workflow that runs only after ci passes, pulls the pushed sha image from GHCR into a cluster, gates on `kubectl rollout status` and checks the running image is the one it asked for | done |
 | 12 | Safe rollouts | minReadySeconds and a progress deadline on the deployment, a PodDisruptionBudget, and a rehearsed bad rollout with a rollback that fails CI if it costs a request | done |
-| 13 | Secrets | Sealed secrets for the service configuration, nothing plain in git | planned |
+| 13 | Secrets | Sealed secrets for the service configuration: a write token the API enforces, sealed against the cluster key, with a drill that fails if the plain value reaches the repository | done |
 | 14 | Metrics | RED metrics with prom-client and a Prometheus scrape configuration | planned |
 | 15 | Dashboards | Grafana dashboard JSON kept in the repository and provisioned automatically | planned |
 | 16 | Alerts | PrometheusRule alerts routed through Alertmanager to a webhook | planned |
