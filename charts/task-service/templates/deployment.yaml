@@ -37,6 +37,9 @@ spec:
               containerPort: {{ .Values.config.port }}
               protocol: TCP
           envFrom:
+            - secretRef:
+                name: {{ include "task-service.fullname" . }}-secrets
+                optional: true
             - configMapRef:
                 name: {{ include "task-service.fullname" . }}
           resources:
