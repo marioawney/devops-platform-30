@@ -155,7 +155,7 @@ tested on every push rather than asserted in prose.
 
 ```bash
 # once, with kubectl pointed at the cluster
-./seal-secret.sh devops-platform task-service-secrets API_TOKEN=... > task-service-secrets.sealed.yaml
+bash seal-secret.sh devops-platform task-service-secrets API_TOKEN=... > task-service-secrets.sealed.yaml
 kubectl apply -f task-service-secrets.sealed.yaml
 make sealed-secrets-drill     # the rehearsal, in a throwaway cluster
 ```

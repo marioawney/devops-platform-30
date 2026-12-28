@@ -67,7 +67,7 @@ echo "no secret yet, writes are open (201)"
 
 echo "== seal the token against this cluster's key"
 sealed_file=/tmp/task-service-secrets.sealed.yaml
-./seal-secret.sh "$NAMESPACE" "$SECRET_NAME" "API_TOKEN=${TOKEN}" > "$sealed_file"
+bash seal-secret.sh "$NAMESPACE" "$SECRET_NAME" "API_TOKEN=${TOKEN}" > "$sealed_file"
 test -s "$sealed_file" || { echo "sealing produced nothing" >&2; exit 1; }
 if grep -q "$TOKEN" "$sealed_file"; then
   echo "the sealed output contains the plain token, which it never should" >&2
