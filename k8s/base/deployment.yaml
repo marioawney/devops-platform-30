@@ -60,6 +60,14 @@ spec:
           envFrom:
             - configMapRef:
                 name: task-service-config
+            # Optional on purpose: a cluster without the sealed secret still
+            # runs, with the write endpoints open. When the secret is present the
+            # process gets API_TOKEN from it. The name is not environment
+            # prefixed because the SealedSecret is created by the operator from
+            # seal-secret.sh, not rendered by kustomize.
+            - secretRef:
+                name: task-service-secrets
+                optional: true
           resources:
             requests:
               cpu: 50m
