@@ -15,4 +15,7 @@ export const config = {
   shutdownTimeoutMs: positiveInt(process.env.SHUTDOWN_TIMEOUT_MS, 10000),
   maxBodyBytes: positiveInt(process.env.MAX_BODY_BYTES, 64 * 1024),
   logLevel: process.env.LOG_LEVEL ?? 'info',
+  // Empty means the write endpoints are open. Set it from a Secret in a real
+  // environment, never from the ConfigMap: config is not where secrets live.
+  apiToken: process.env.API_TOKEN ?? '',
 };

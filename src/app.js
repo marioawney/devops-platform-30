@@ -50,7 +50,7 @@ function readJsonBody(req, limitBytes) {
   });
 }
 
-export function createApp({ store = new TaskStore() } = {}) {
+export function createApp({ store = new TaskStore(), apiToken = config.apiToken } = {}) {
   return async function handler(req, res) {
     const requestStarted = process.hrtime.bigint();
     const requestId = req.headers['x-request-id'] || randomUUID();
@@ -100,6 +100,12 @@ export function createApp({ store = new TaskStore() } = {}) {
           return sendJson(res, 200, { count: items.length, items });
         }
         if (req.method === 'POST') {
+          // Reads stay open, writes do not. With no token configured the
+          // endpoint behaves as it did before this day, which is what keeps the
+          // local development flow unchanged.
+          if (apiToken && req.headers.authorization !== `Bearer ${apiToken}`) {
+            return sendJson(res, 401, { error: { code: 'unauthorized' } }, { 'www-authenticate': 'Bearer' });
+          }
           const body = await readJsonBody(req, config.maxBodyBytes);
           return sendJson(res, 201, store.create(body));
         }
