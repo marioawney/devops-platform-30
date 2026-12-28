@@ -23,6 +23,17 @@ const postTask = (baseUrl, body) =>
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
 
+async function withTokenServer(run) {
+  const server = createServer(createApp({ apiToken: 'drill-token' }));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  try {
+    await run(baseUrl);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
 describe('health endpoints', () => {
   it('answers liveness without touching any dependency', async () => {
     await withServer(async (baseUrl) => {
@@ -135,6 +146,33 @@ describe('tasks api', () => {
 
       const minted = await fetch(`${baseUrl}/healthz`);
       assert.match(minted.headers.get('x-request-id'), /^[0-9a-f-]{36}$/);
+    });
+  });
+});
+
+describe('write token', () => {
+  it('refuses a write without the token but still answers reads', async () => {
+    await withTokenServer(async (baseUrl) => {
+      const write = await postTask(baseUrl, { title: 'no token' });
+      assert.equal(write.status, 401);
+      assert.equal((await write.json()).error.code, 'unauthorized');
+      assert.equal(write.headers.get('www-authenticate'), 'Bearer');
+
+      const read = await fetch(`${baseUrl}/api/v1/tasks`);
+      assert.equal(read.status, 200);
+      assert.equal((await read.json()).count, 0);
+    });
+  });
+
+  it('accepts a write that carries the token', async () => {
+    await withTokenServer(async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/v1/tasks`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer drill-token' },
+        body: JSON.stringify({ title: 'with token' }),
+      });
+      assert.equal(response.status, 201);
+      assert.equal((await response.json()).title, 'with token');
     });
   });
 });
