@@ -86,6 +86,16 @@ echo "== restart the deployment so the process picks the token up"
 kubectl -n "$NAMESPACE" rollout restart "deployment/$DEPLOYMENT" >/dev/null
 kubectl -n "$NAMESPACE" rollout status "deployment/$DEPLOYMENT" --timeout=180s
 
+# The port-forward holds a connection to one pod, and the restart replaced it,
+# so the forward is rebuilt before the next request rather than assumed alive.
+kill "$PF_PID" 2>/dev/null || true
+kubectl -n "$NAMESPACE" port-forward "svc/$SERVICE" "${PORT}:80" >/tmp/secrets-port-forward.log 2>&1 &
+PF_PID=$!
+for _ in $(seq 1 30); do
+  if curl -sf -m 2 "http://127.0.0.1:${PORT}/healthz" >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+
 status="$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:${PORT}/api/v1/tasks" \
   -H 'content-type: application/json' -d '{"title":"no token"}')"
 if [ "$status" != "401" ]; then
