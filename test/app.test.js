@@ -176,3 +176,39 @@ describe('write token', () => {
     });
   });
 });
+
+describe('metrics', () => {
+  it('exposes Prometheus text format', async () => {
+    await withServer(async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/metrics`);
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get('content-type'), /text\/plain/);
+      const body = await response.text();
+      assert.match(body, /# TYPE http_requests_total counter/);
+      assert.match(body, /http_request_duration_seconds_bucket/);
+      assert.match(body, /nodejs_eventloop_lag_seconds|process_cpu_seconds_total/);
+    });
+  });
+
+  it('counts a request by method, route and status', async () => {
+    await withServer(async (baseUrl) => {
+      const created = await postTask(baseUrl, { title: 'counted' });
+      assert.equal(created.status, 201);
+      const body = await (await fetch(`${baseUrl}/metrics`)).text();
+      assert.match(
+        body,
+        /http_requests_total\{method="POST",route="\/api\/v1\/tasks",status="201"\} \d+/,
+      );
+    });
+  });
+
+  it('keeps the route label bounded for unknown paths', async () => {
+    await withServer(async (baseUrl) => {
+      const missing = await fetch(`${baseUrl}/api/v1/tasks/some-random-id/extra`);
+      assert.equal(missing.status, 404);
+      const body = await (await fetch(`${baseUrl}/metrics`)).text();
+      assert.match(body, /route="unmatched"/);
+      assert.doesNotMatch(body, /some-random-id/);
+    });
+  });
+});
