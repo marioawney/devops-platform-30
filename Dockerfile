@@ -1,5 +1,13 @@
 # syntax=docker/dockerfile:1
 
+# Dependencies are installed in a throwaway stage. The final image gets the
+# resolved tree and nothing else: no npm, no package manager, no build tools.
+FROM node:22-bookworm-slim AS deps
+
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+
 # Distroless Node 22 on Debian 13, running as the nonroot user the image
 # already provides. There is no shell and no package manager in the final
 # image, which removes the npm tree the Alpine base carried and most of what an
@@ -12,6 +20,7 @@ ENV NODE_ENV=production \
     PORT=8080
 
 COPY --chown=65532:65532 package.json ./
+COPY --chown=65532:65532 --from=deps /app/node_modules ./node_modules
 COPY --chown=65532:65532 src ./src
 
 # Numeric, because the orchestrator cannot resolve a name and because

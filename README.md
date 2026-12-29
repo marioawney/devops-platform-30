@@ -183,6 +183,34 @@ had it sealed yet still runs, with writes open. That is a deliberate trade for a
 dev environment, and it is the reason the drill checks both states rather than
 only the sealed one.
 
+## Metrics
+
+```bash
+curl -s localhost:8080/metrics | head          # the endpoint, in Prometheus text format
+make monitoring-drill                          # service, Prometheus, and a query
+kubectl kustomize monitoring | kubectl apply -f -
+```
+
+The service exports three things that answer the RED questions: `http_requests_total`
+(rate, split by method, route and status), `http_request_duration_seconds` (a
+histogram, so duration has quantiles), and the default process metrics from
+prom-client, which say whether the process itself is healthy. The route label is
+normalised before it is recorded, so `/api/v1/tasks/<id>` is one series rather
+than one per task, and anything unrecognised collapses into `unmatched`. A label
+that grows with traffic is how a metrics endpoint takes Prometheus down with it.
+
+`monitoring/` holds the scrape configuration and a single-replica Prometheus with
+no cluster permissions: one static target, the dev service, resolved through the
+cluster DNS name. Service discovery replaces that when there is more than one
+service to scrape.
+
+`monitoring-drill.sh` runs in CI. It brings up the cluster, applies the app,
+generates traffic, applies the monitoring overlay, waits for the target to report
+`up{job="task-service"} == 1`, then queries Prometheus for the POST the drill made
+and for the latency buckets, and fails if either is missing. It proves the metric
+travelled from the process to the query result, not just that a config file
+exists.
+
 ## Infrastructure state
 
 Terraform's state is the record of what exists, and losing it means losing the
@@ -359,7 +387,7 @@ repository still works and the change is verifiable.
 | 11 | Deploy pipeline | Deploy workflow that runs only after ci passes, pulls the pushed sha image from GHCR into a cluster, gates on `kubectl rollout status` and checks the running image is the one it asked for | done |
 | 12 | Safe rollouts | minReadySeconds and a progress deadline on the deployment, a PodDisruptionBudget, and a rehearsed bad rollout with a rollback that fails CI if it costs a request | done |
 | 13 | Secrets | Sealed secrets for the service configuration: a write token the API enforces, sealed against the cluster key, with a drill that fails if the plain value reaches the repository | done |
-| 14 | Metrics | RED metrics with prom-client and a Prometheus scrape configuration | planned |
+| 14 | Metrics | RED metrics from prom-client on a `/metrics` endpoint, a Prometheus instance in the cluster scraping it, and a drill that queries Prometheus for the traffic it generated | done |
 | 15 | Dashboards | Grafana dashboard JSON kept in the repository and provisioned automatically | planned |
 | 16 | Alerts | PrometheusRule alerts routed through Alertmanager to a webhook | planned |
 | 17 | SLOs | SLI recording rules, an error budget and multi window burn rate alerts | planned |

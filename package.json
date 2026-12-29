@@ -10,5 +10,8 @@
   "scripts": {
     "start": "node src/server.js",
     "test": "node --test"
+  },
+  "dependencies": {
+    "prom-client": "^15.1.3"
   }
 }

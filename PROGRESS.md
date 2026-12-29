@@ -500,3 +500,53 @@ never a surprise. The moment this has a real audience the reference becomes
 required and the readiness probe should fail without it, which is the same
 discussion as day 12's preStop gap: a real environment's settings, not a dev
 one's.
+
+## Day 14, 29 December 2026: numbers that come back out of Prometheus
+
+**What I added**
+
+prom-client in the service, a `/metrics` endpoint, and a Prometheus in the
+cluster that scrapes it. `http_requests_total` by method, route and status,
+`http_request_duration_seconds` as a histogram, plus the default process metrics.
+`monitoring/` holds the scrape configuration and a single-replica Prometheus with
+no cluster permissions. `monitoring-drill.sh` behind `make monitoring-drill`, and
+a `metrics` job in CI that runs it. The Dockerfile grew a dependency stage, since
+this is the first runtime dependency the service has had.
+
+**Why**
+
+The plan asked for prom-client, and the honest part of that is not the library,
+it is the label design. A route label taken from the raw path turns every task id
+into its own series: the metrics endpoint gets slower as traffic grows, Prometheus
+stores more series than it can afford, and the graph nobody can read is the least
+of the problems. So the path is normalised to a pattern before it is recorded and
+anything unrecognised collapses into `unmatched`. Two of the new tests exist to
+hold that line, including one that checks a random id never appears in the output.
+
+The drill is the other half. A scrape configuration that nothing ever queries is a
+file. So the drill generates traffic, waits for `up{job="task-service"} == 1`, then
+queries Prometheus for the POST it made and for the latency buckets, and fails the
+build if either is missing. That is the difference between "there is a metrics
+endpoint" and "the metric arrived in the database".
+
+**How I checked it**
+
+- Locally, against a real process: `/metrics` returns the counter with
+  `method="POST",route="/api/v1/tasks",status="201"`, the histogram buckets for
+  that route, and 71 lines of default `nodejs_`/`process_` metrics. A request to
+  an unknown path lands in `route="unmatched"` rather than a series of its own.
+- `npm test`: 22 passing, three of them new for metrics.
+- Renders: base, dev and staging still 5 resources each and clean under
+  `kubeconform -strict`; the monitoring overlay renders 3 resources, also clean,
+  with the generated ConfigMap reference rewritten by kustomize. The manifests CI
+  job now validates `monitoring` alongside the overlays.
+- The scrape and query path runs in the `metrics` CI job on a runner with Docker.
+  This machine has no Docker or cluster, so I did not run it here.
+
+**What changed under the surface**
+
+Adding a dependency meant the image could no longer be a single stage with no
+install step. Dependencies are installed in a `node:22` stage from the lockfile
+with `npm ci --omit=dev`, and only `node_modules` is copied into the distroless
+runtime image. The lockfile is committed, so the same tree is built every time,
+and the final image still has no shell and no package manager.
