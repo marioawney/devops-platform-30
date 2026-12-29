@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { config } from './config.js';
 import { logger } from './logger.js';
+import { observeRequest, registry } from './metrics.js';
 import { TaskStore, ValidationError } from './tasks.js';
 
 const TASKS_PATH = '/api/v1/tasks';
@@ -60,7 +61,9 @@ export function createApp({ store = new TaskStore(), apiToken = config.apiToken 
     const path = url.pathname.replace(/\/+$/, '') || '/';
 
     res.on('finish', () => {
-      const durationMs = Number(process.hrtime.bigint() - requestStarted) / 1e6;
+      const durationSeconds = Number(process.hrtime.bigint() - requestStarted) / 1e9;
+      const durationMs = durationSeconds * 1000;
+      observeRequest({ method: req.method, path, status: res.statusCode, durationSeconds });
       logger.info('http.request', {
         requestId,
         method: req.method,
@@ -71,6 +74,16 @@ export function createApp({ store = new TaskStore(), apiToken = config.apiToken 
     });
 
     try {
+      if (path === '/metrics') {
+        if (req.method !== 'GET') return methodNotAllowed(res, 'GET');
+        const body = await registry.metrics();
+        res.writeHead(200, {
+          'content-type': registry.contentType,
+          'content-length': Buffer.byteLength(body),
+        });
+        return res.end(body);
+      }
+
       if (path === '/healthz') {
         if (req.method !== 'GET') return methodNotAllowed(res, 'GET');
         return sendJson(res, 200, { status: 'ok' });
