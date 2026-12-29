@@ -1,0 +1,17 @@
+# Prometheus configuration for the dev environment. One static target, because
+# the service is the only thing to scrape today and a static target needs no
+# cluster permissions in the Prometheus pod. When the stack grows, this is the
+# file that turns into Kubernetes service discovery.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: task-service
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - dev-task-service.devops-platform.svc.cluster.local:80
+        labels:
+          environment: dev
+          service: task-service
