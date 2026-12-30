@@ -10,8 +10,18 @@ namePrefix: dev-
 
 resources:
   - prometheus.yaml
+  - grafana.yaml
 
 configMapGenerator:
   - name: prometheus-config
     files:
       - prometheus.yml
+  - name: grafana-provisioning
+    files:
+      - grafana/provisioning/datasources.yaml
+      - grafana/provisioning/dashboards.yaml
+  # The dashboard is generated from the JSON in git, so the file in the
+  # repository is the only copy that matters.
+  - name: grafana-dashboards
+    files:
+      - grafana/dashboards/task-service.json
