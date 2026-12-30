@@ -1,0 +1,12 @@
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    # The Prometheus service in this namespace. Grafana provisions this at
+    # startup, so a fresh pod has a working datasource with no clicking.
+    url: http://dev-prometheus.devops-platform.svc.cluster.local:9090
+    isDefault: true
+    editable: false
