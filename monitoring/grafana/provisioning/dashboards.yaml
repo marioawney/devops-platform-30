@@ -1,0 +1,15 @@
+apiVersion: 1
+
+providers:
+  - name: repository
+    orgId: 1
+    folder: ""
+    type: file
+    disableDeletion: true
+    # Dashboards are read from the mounted ConfigMap, which kustomize builds
+    # from the JSON in this repository. Editing in the UI is turned off: the
+    # file is the source of truth, and a change that is not in git would be
+    # lost on the next restart anyway.
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards
