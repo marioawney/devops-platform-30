@@ -550,3 +550,48 @@ install step. Dependencies are installed in a `node:22` stage from the lockfile
 with `npm ci --omit=dev`, and only `node_modules` is copied into the distroless
 runtime image. The lockfile is committed, so the same tree is built every time,
 and the final image still has no shell and no package manager.
+
+## Day 15, 30 December 2026: dashboards that come from the repository
+
+**What I added**
+
+Grafana in the monitoring overlay, provisioned entirely from files: the
+Prometheus datasource, the dashboard provider, and a RED dashboard for the
+service as JSON in `monitoring/grafana/dashboards/task-service.json`. kustomize
+turns that JSON into a ConfigMap that Grafana reads at startup. A unit test
+parses the dashboard, and `monitoring-drill.sh` now reads it back out of a running
+Grafana.
+
+**Why**
+
+A dashboard made by clicking is a dashboard that exists on one person's laptop
+and in one cluster, and nobody can review the change that broke it. Keeping the
+JSON in git makes it reviewable and reproducible, and the two flags that matter
+are `allowUiUpdates: false` and `disableDeletion: true`: if the UI cannot drift
+from the file, the file stays true.
+
+The second reason is the panels themselves. A Grafana panel with a typo in a
+metric name renders as an empty graph and never complains, so the failure mode is
+silence. That is why the test checks every query against the metrics the service
+actually exports, and why the drill asks a real Grafana what it loaded.
+
+**How I checked it**
+
+- `npm test`: 25 passing, three of them new for the dashboard. They assert the
+  uid and panel count, that every target queries `http_requests_total`,
+  `http_request_duration_seconds_bucket` or `up`, and that no panel pins a
+  datasource.
+- `kustomize build monitoring` renders 7 resources, all clean under
+  `kubeconform -strict`. The app overlays are unchanged at 5 each.
+- The provisioned path, the Grafana rollout, the health check, the dashboard
+  search, the panel count and the provisioned flag all run in the `metrics` CI
+  job on a runner with Docker. This machine has no Docker or cluster, so I did
+  not run it here.
+
+**A decision worth naming**
+
+Anonymous access is on for the Viewer role so the drill can read the dashboard
+without a password, and the admin password comes from a secret with no fallback
+default. For a dev overlay that is a reasonable trade and it is written down here
+rather than assumed. A real environment turns anonymous access off and the drill
+gets a token instead.

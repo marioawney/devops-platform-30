@@ -16,6 +16,7 @@ IMAGE="devops-platform-30:0.1.0"
 cleanup() {
   [ -n "${APP_PF:-}" ] && kill "$APP_PF" 2>/dev/null || true
   [ -n "${PROM_PF:-}" ] && kill "$PROM_PF" 2>/dev/null || true
+  [ -n "${GRAFANA_PF:-}" ] && kill "$GRAFANA_PF" 2>/dev/null || true
   kind delete cluster --name "$CLUSTER" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -97,6 +98,37 @@ echo "POSTs with 201: ${created}"
 buckets="$(query 'http_request_duration_seconds_bucket{job="task-service"}' | jq -r '.data.result | length')"
 echo "duration bucket series: ${buckets}"
 [ "${buckets:-0}" -ge 1 ] || { echo "no latency histogram in Prometheus" >&2; exit 1; }
+
+echo "== grafana"
+kubectl -n "$NAMESPACE" rollout status deployment/dev-grafana --timeout=180s
+kubectl -n "$NAMESPACE" port-forward svc/dev-grafana 13000:3000 >/tmp/monitoring-grafana-pf.log 2>&1 &
+GRAFANA_PF=$!
+for _ in $(seq 1 30); do
+  if curl -sf -m 2 "http://127.0.0.1:13000/api/health" >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+
+health="$(curl -sf "http://127.0.0.1:13000/api/health" | jq -r '.database // empty')"
+if [ "$health" != "ok" ]; then
+  echo "grafana health is not ok: ${health}" >&2
+  exit 1
+fi
+echo "grafana is up"
+
+uid="$(curl -sf "http://127.0.0.1:13000/api/search?query=task-service" | jq -r '.[0].uid // empty')"
+if [ "$uid" != "task-service-red" ]; then
+  echo "the dashboard is not provisioned in Grafana (search returned uid '${uid}')" >&2
+  exit 1
+fi
+echo "dashboard provisioned: ${uid}"
+
+panels="$(curl -sf "http://127.0.0.1:13000/api/dashboards/uid/${uid}" | jq -r '.dashboard.panels | length')"
+echo "panels in the provisioned dashboard: ${panels}"
+[ "${panels:-0}" -ge 5 ] || { echo "the provisioned dashboard is missing panels" >&2; exit 1; }
+
+provisioned="$(curl -sf "http://127.0.0.1:13000/api/dashboards/uid/${uid}" | jq -r '.meta.provisioned')"
+[ "$provisioned" = "true" ] || { echo "the dashboard is not marked provisioned" >&2; exit 1; }
+echo "dashboard is provisioned from the file, not hand made"
 
 echo "== what Prometheus knows about the target"
 query 'up{job="task-service"}' | jq -c '.data.result[0].metric'

@@ -211,6 +211,37 @@ and for the latency buckets, and fails if either is missing. It proves the metri
 travelled from the process to the query result, not just that a config file
 exists.
 
+## Dashboards
+
+```bash
+kubectl kustomize monitoring | kubectl apply -f -
+kubectl -n devops-platform port-forward svc/dev-prometheus 9090:9090   # Grafana is on svc/dev-grafana 3000
+```
+
+Grafana runs from the same overlay as Prometheus, with everything provisioned
+from files: the Prometheus datasource, the dashboard provider, and the dashboard
+itself. The JSON lives at `monitoring/grafana/dashboards/task-service.json` and
+kustomize turns it into a ConfigMap, so the file in git is the only copy that
+matters. `allowUiUpdates: false` and `disableDeletion: true` mean a change made
+in the UI is lost on the next restart, which is the point: a dashboard nobody can
+reproduce is a dashboard nobody can review.
+
+The dashboard is the RED view of the service: request rate by route, error ratio,
+p95 latency by route, responses by status, and whether the scrape target is up.
+Every panel reads its datasource from a dashboard variable rather than pinning
+one, so the same JSON works against any Prometheus.
+
+The dashboard is also tested. `test/dashboard.test.js` parses the JSON and fails
+if a panel queries a metric the service does not export, or if a panel pins a
+datasource instead of using the variable. A typo in a metric name is otherwise a
+blank panel that nobody notices until an incident. `monitoring-drill.sh` goes
+further and reads the dashboard back out of a running Grafana, asserting the uid,
+the panel count and that Grafana marks it provisioned.
+
+Grafana allows anonymous read access in this overlay so the drill can read the
+dashboard without a login, and the admin password comes from a `grafana-admin`
+secret when one exists rather than from a default.
+
 ## Infrastructure state
 
 Terraform's state is the record of what exists, and losing it means losing the
@@ -388,7 +419,7 @@ repository still works and the change is verifiable.
 | 12 | Safe rollouts | minReadySeconds and a progress deadline on the deployment, a PodDisruptionBudget, and a rehearsed bad rollout with a rollback that fails CI if it costs a request | done |
 | 13 | Secrets | Sealed secrets for the service configuration: a write token the API enforces, sealed against the cluster key, with a drill that fails if the plain value reaches the repository | done |
 | 14 | Metrics | RED metrics from prom-client on a `/metrics` endpoint, a Prometheus instance in the cluster scraping it, and a drill that queries Prometheus for the traffic it generated | done |
-| 15 | Dashboards | Grafana dashboard JSON kept in the repository and provisioned automatically | planned |
+| 15 | Dashboards | Grafana provisioned from files in the repository: datasource, dashboard provider and a RED dashboard generated from JSON, with a CI drill that reads it back out of Grafana | done |
 | 16 | Alerts | PrometheusRule alerts routed through Alertmanager to a webhook | planned |
 | 17 | SLOs | SLI recording rules, an error budget and multi window burn rate alerts | planned |
 | 18 | Logs | The JSON logs shipped to Loki with a queryable dashboard | planned |
