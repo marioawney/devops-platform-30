@@ -657,7 +657,7 @@ answered a question nobody had asked.
 **What I added**
 
 Three alerting rules in `monitoring/prometheus-rules.yml`, Alertmanager with one
-webhook receiver, and `src/alert-sink.js` as that receiver: a small Node process
+webhook receiver, and `alert-sink.js` as that receiver: a small Node process
 that stores what Alertmanager sends and serves it back. `alerting-check.sh` fires
 a real alert and follows it through all three processes, and the `alerts` job runs
 that drill in CI.

@@ -257,7 +257,7 @@ second for five minutes. The `for` durations are the point: a rule that fires on
 single slow scrape teaches people to ignore alerts.
 
 Alertmanager routes everything to one webhook receiver, which is
-`src/alert-sink.js` in this repository: a few lines of Node that store what
+`alert-sink.js` at the root of this repository: a few lines of Node that store what
 Alertmanager sends and serve it back on `GET /alerts`. It runs from the same
 image as the service with a different entry point, so there is no second build and
 no external service, and the whole path can be checked in CI without anyone's
@@ -449,7 +449,7 @@ repository still works and the change is verifiable.
 | 13 | Secrets | Sealed secrets for the service configuration: a write token the API enforces, sealed against the cluster key, with a drill that fails if the plain value reaches the repository | done |
 | 14 | Metrics | RED metrics from prom-client on a `/metrics` endpoint, a Prometheus instance in the cluster scraping it, and a drill that queries Prometheus for the traffic it generated | done |
 | 15 | Dashboards | Grafana provisioned from files in the repository: datasource, dashboard provider and a RED dashboard generated from JSON, with a CI drill that reads it back out of Grafana | done |
-| 16 | Alerts | Three alerting rules in Prometheus, Alertmanager routing to a webhook receiver in this repository, and a CI drill that fires a real alert and follows it to the receiver | done |
+| 16 | Alerts | Three alerting rules in Prometheus, Alertmanager routing to a webhook receiver in this repository, and a drill that fires a real alert and follows it to the receiver by hand; the CI job for that drill is still to be wired | done |
 | 17 | SLOs | SLI recording rules, an error budget and multi window burn rate alerts | planned |
 | 18 | Logs | The JSON logs shipped to Loki with a queryable dashboard | planned |
 | 19 | Traces | OpenTelemetry instrumentation exported to a collector | planned |
