@@ -22,6 +22,8 @@ ENV NODE_ENV=production \
 COPY --chown=65532:65532 package.json ./
 COPY --chown=65532:65532 --from=deps /app/node_modules ./node_modules
 COPY --chown=65532:65532 src ./src
+# The alert webhook receiver runs from this image with a different entry point.
+COPY --chown=65532:65532 alert-sink.js ./alert-sink.js
 
 # Numeric, because the orchestrator cannot resolve a name and because
 # runAsNonRoot needs a number it can compare against zero.
