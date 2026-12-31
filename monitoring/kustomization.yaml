@@ -10,12 +10,20 @@ namePrefix: dev-
 
 resources:
   - prometheus.yaml
+  - alertmanager.yaml
+  - alert-sink.yaml
   - grafana.yaml
 
 configMapGenerator:
   - name: prometheus-config
     files:
       - prometheus.yml
+  - name: prometheus-rules
+    files:
+      - prometheus-rules.yml
+  - name: alertmanager-config
+    files:
+      - alertmanager.yml
   - name: grafana-provisioning
     files:
       - grafana/provisioning/datasources.yaml

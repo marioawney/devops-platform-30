@@ -1,0 +1,16 @@
+# One receiver, one webhook. The receiver is a process in this repository, so the
+# whole path can be checked without an external service and without anyone's
+# inbox. A real environment swaps the receiver for PagerDuty, Slack or email and
+# leaves the routes alone.
+route:
+  receiver: webhook
+  group_by: [alertname]
+  group_wait: 5s
+  group_interval: 10s
+  repeat_interval: 1h
+
+receivers:
+  - name: webhook
+    webhook_configs:
+      - url: http://dev-alert-sink.devops-platform.svc.cluster.local:8080/alerts
+        send_resolved: true

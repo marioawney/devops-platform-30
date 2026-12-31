@@ -1,0 +1,38 @@
+# Alerting rules for the service. Each one is a question the service answers with
+# metrics it already exports, with a `for` long enough that a single slow scrape
+# or one bad request does not page anyone.
+groups:
+  - name: task-service
+    rules:
+      - alert: TaskServiceDown
+        expr: up{job="task-service"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: task-service is not being scraped
+          description: Prometheus has failed to scrape task-service for a minute.
+
+      - alert: TaskServiceHighErrorRate
+        expr: |
+          sum(rate(http_requests_total{job="task-service",status=~"5.."}[5m]))
+            / clamp_min(sum(rate(http_requests_total{job="task-service"}[5m])), 1e-9)
+            > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: more than 5 percent of responses are 5xx
+          description: The error ratio over five minutes is above 0.05.
+
+      - alert: TaskServiceSlowRequests
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket{job="task-service"}[5m]))
+          ) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: p95 latency is above half a second
+          description: The 95th percentile over five minutes is above 0.5 seconds.
