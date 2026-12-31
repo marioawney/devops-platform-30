@@ -242,6 +242,35 @@ Grafana allows anonymous read access in this overlay so the drill can read the
 dashboard without a login, and the admin password comes from a `grafana-admin`
 secret when one exists rather than from a default.
 
+## Alerts
+
+```bash
+kubectl kustomize monitoring | kubectl apply -f -
+make alerting-check     # fires a real alert and follows it end to end
+```
+
+Three rules, each asking a question the service's own metrics can answer:
+`TaskServiceDown` when the scrape target disappears for a minute,
+`TaskServiceHighErrorRate` when more than five percent of responses are 5xx over
+five minutes, and `TaskServiceSlowRequests` when the p95 latency passes half a
+second for five minutes. The `for` durations are the point: a rule that fires on a
+single slow scrape teaches people to ignore alerts.
+
+Alertmanager routes everything to one webhook receiver, which is
+`src/alert-sink.js` in this repository: a few lines of Node that store what
+Alertmanager sends and serve it back on `GET /alerts`. It runs from the same
+image as the service with a different entry point, so there is no second build and
+no external service, and the whole path can be checked in CI without anyone's
+inbox. A real environment swaps that receiver for PagerDuty or Slack and leaves
+the routes alone.
+
+`alerting-check.sh` does not check that a rule exists. It scales the deployment to
+zero so the target really does disappear, waits for Prometheus to report
+`TaskServiceDown` as firing, then waits for Alertmanager to receive it, then waits
+for the receiver to record it, and prints what arrived. If any of those three
+steps fails, the build fails, because an alert that never leaves Prometheus is
+indistinguishable from no alert at all.
+
 ## Infrastructure state
 
 Terraform's state is the record of what exists, and losing it means losing the
@@ -420,7 +449,7 @@ repository still works and the change is verifiable.
 | 13 | Secrets | Sealed secrets for the service configuration: a write token the API enforces, sealed against the cluster key, with a drill that fails if the plain value reaches the repository | done |
 | 14 | Metrics | RED metrics from prom-client on a `/metrics` endpoint, a Prometheus instance in the cluster scraping it, and a drill that queries Prometheus for the traffic it generated | done |
 | 15 | Dashboards | Grafana provisioned from files in the repository: datasource, dashboard provider and a RED dashboard generated from JSON, with a CI drill that reads it back out of Grafana | done |
-| 16 | Alerts | PrometheusRule alerts routed through Alertmanager to a webhook | planned |
+| 16 | Alerts | Three alerting rules in Prometheus, Alertmanager routing to a webhook receiver in this repository, and a CI drill that fires a real alert and follows it to the receiver | done |
 | 17 | SLOs | SLI recording rules, an error budget and multi window burn rate alerts | planned |
 | 18 | Logs | The JSON logs shipped to Loki with a queryable dashboard | planned |
 | 19 | Traces | OpenTelemetry instrumentation exported to a collector | planned |

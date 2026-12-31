@@ -651,3 +651,43 @@ Read the job log before writing the retry. I assumed the provider was scanning
 late because that is the common cause, and one look at Grafana's own log would
 have told me whether the dashboard failed to parse. The retry cost an hour and
 answered a question nobody had asked.
+
+## Day 16, 31 December 2026: an alert that has to arrive somewhere
+
+**What I added**
+
+Three alerting rules in `monitoring/prometheus-rules.yml`, Alertmanager with one
+webhook receiver, and `src/alert-sink.js` as that receiver: a small Node process
+that stores what Alertmanager sends and serves it back. `alerting-check.sh` fires
+a real alert and follows it through all three processes, and the `alerts` job runs
+that drill in CI.
+
+**Why**
+
+A rule file that nothing evaluates, or an alert that reaches Prometheus and stops
+there, both look like alerting from the outside and neither wakes anyone. The only
+claim worth making is that an alert which fires arrives at a receiver, so the
+drill breaks the service on purpose and checks each hop separately: Prometheus
+reports it firing, Alertmanager has it, the receiver recorded it.
+
+The receiver being in this repository is deliberate. It removes the external
+service, the webhook secret and the inbox from the loop, which means the path can
+be tested on every push instead of being trusted. In a real environment the
+receiver changes and the routes do not.
+
+**How I checked it**
+
+- `npm test`: 28 passing, three new ones for the sink (health, a delivered batch,
+  and refusing an empty or malformed payload).
+- `kustomize build monitoring` renders 13 resources, all clean under
+  `kubeconform -strict`. The rules ConfigMap renders and the Prometheus pod mounts
+  it at the path `rule_files` names.
+- The three hops, the scale to zero, the waits and the restore all run in the
+  `alerts` CI job on a runner with Docker. This machine has no Docker or cluster,
+  so I did not run that here.
+
+**Still open from day 15**
+
+The Grafana dashboard check is still out of CI. That job is a separate piece of
+work from this one and it stays recorded as a gap rather than being quietly
+dropped.
