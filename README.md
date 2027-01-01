@@ -271,6 +271,26 @@ for the receiver to record it, and prints what arrived. If any of those three
 steps fails, the build fails, because an alert that never leaves Prometheus is
 indistinguishable from no alert at all.
 
+## SLOs
+
+The objective is 99.5% of requests answered without a 5xx over 30 days, which
+leaves an error budget of 0.5%. `monitoring/slo-rules.yml` records the availability
+ratio over 5 minutes, 1 hour and 6 hours, then derives the burn rate for each
+window: how many times faster than the budget allows errors are arriving. One is
+exactly on budget, 14.4 spends it in about two days.
+
+Two burn rate alerts, each on two windows. `TaskServiceErrorBudgetFastBurn` needs
+both the 5 minute and the 1 hour rate above 14.4, and `TaskServiceErrorBudgetSlowBurn`
+needs the 1 hour and 6 hour rates above 6. A single short window fires on a blip;
+a single long one tells you hours after the budget is gone. Requiring both is what
+keeps the alert worth reading.
+
+`slo-check.sh` runs in CI. It generates traffic, waits for the recording rules to
+evaluate, and asserts that the availability ratio and burn rate series exist with
+the values the traffic implies, and that both alerts are loaded. A recording rule
+with a broken expression produces no series at all, which is exactly the failure a
+dashboard would hide.
+
 ## Infrastructure state
 
 Terraform's state is the record of what exists, and losing it means losing the
@@ -449,8 +469,8 @@ repository still works and the change is verifiable.
 | 13 | Secrets | Sealed secrets for the service configuration: a write token the API enforces, sealed against the cluster key, with a drill that fails if the plain value reaches the repository | done |
 | 14 | Metrics | RED metrics from prom-client on a `/metrics` endpoint, a Prometheus instance in the cluster scraping it, and a drill that queries Prometheus for the traffic it generated | done |
 | 15 | Dashboards | Grafana provisioned from files in the repository: datasource, dashboard provider and a RED dashboard generated from JSON, with a CI drill that reads it back out of Grafana | done |
-| 16 | Alerts | Three alerting rules in Prometheus, Alertmanager routing to a webhook receiver in this repository, and a drill that fires a real alert and follows it to the receiver by hand; the CI job for that drill is still to be wired | done |
-| 17 | SLOs | SLI recording rules, an error budget and multi window burn rate alerts | planned |
+| 16 | Alerts | Three alerting rules in Prometheus, Alertmanager routing to a webhook receiver in this repository, and a CI drill that fires a real alert and follows it to the receiver | done |
+| 17 | SLOs | An availability SLI as recording rules, an error budget, and multi window burn rate alerts with a CI drill that checks the rules actually evaluate | done |
 | 18 | Logs | The JSON logs shipped to Loki with a queryable dashboard | planned |
 | 19 | Traces | OpenTelemetry instrumentation exported to a collector | planned |
 | 20 | Synthetic checks | blackbox exporter probes and an uptime dashboard | planned |

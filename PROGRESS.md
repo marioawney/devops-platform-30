@@ -691,3 +691,49 @@ receiver changes and the routes do not.
 The Grafana dashboard check is still out of CI. That job is a separate piece of
 work from this one and it stays recorded as a gap rather than being quietly
 dropped.
+
+## Day 17, 1 January 2027: an objective with an arithmetic behind it
+
+**What I added**
+
+`monitoring/slo-rules.yml`: the availability SLI as recording rules over 5
+minutes, 1 hour and 6 hours, the burn rate derived from each, the error budget
+remaining, and two burn rate alerts that each need two windows to agree.
+`slo-check.sh` and a `slo` job in CI that prove the rules evaluate.
+
+**Why**
+
+"99.5 percent available" is a sentence until it has an arithmetic behind it. The
+SLI is the share of requests answered without a 5xx; the budget is the 0.5 percent
+that leaves; the burn rate says how many times faster than allowed the errors are
+arriving. Once those are recording rules, the alert is a threshold on a number
+somebody can check, instead of a hand written expression per alert that nobody
+dares change.
+
+The two windows are the part I would defend hardest. A short window alone fires on
+a blip and teaches people to ignore the alert. A long window alone tells you hours
+after the budget is gone. Requiring both means the alert fires when the budget is
+going and stays quiet when it is not.
+
+**How I checked it**
+
+- `kustomize build monitoring` renders 13 resources, all clean under
+  `kubeconform -strict`, with both rule files in the generated ConfigMap and both
+  listed in `rule_files`.
+- `slo-check.sh` is the real check: it generates traffic, waits for the recording
+  rules to evaluate, asserts the availability ratio is 1 when every request
+  succeeded, asserts the burn rate and the remaining budget series exist, and
+  asserts all five rule names are loaded. A recording rule with a broken
+  expression produces no series, and that is the failure a dashboard would hide.
+- The drill runs in the `slo` CI job on a runner with Docker. This machine has no
+  Docker or cluster, so I did not run it here.
+
+**What this does not do**
+
+It does not burn a budget on purpose. Making the service return 5xx means adding a
+failure switch to the application, and a switch that can fail on request is a
+worse thing to ship than a rule that has not been seen firing. The alert
+expressions are checked for correctness, not for having paged someone.
+
+Also fixed today: the README row for day 16 said the alert drill was not yet wired
+into CI, which was true for a few hours and is not true now.
