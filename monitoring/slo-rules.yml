@@ -1,0 +1,66 @@
+# Service level objectives for task-service, as recording rules and burn rate
+# alerts.
+#
+# The SLO is 99.5% of requests answered without a 5xx over 30 days, which leaves
+# an error budget of 0.5%. The ratio is recorded over the windows the alerts use
+# so the alert expressions stay readable and every window is computed the same
+# way.
+groups:
+  - name: slo-task-service
+    interval: 30s
+    rules:
+      # The SLI: the share of requests that were not 5xx. clamp_min keeps a
+      # division by zero from turning into NaN when there is no traffic yet.
+      - record: sli:task_service_availability:ratio5m
+        expr: |
+          sum(rate(http_requests_total{job="task-service",status!~"5.."}[5m]))
+            / clamp_min(sum(rate(http_requests_total{job="task-service"}[5m])), 1e-9)
+
+      - record: sli:task_service_availability:ratio1h
+        expr: |
+          sum(rate(http_requests_total{job="task-service",status!~"5.."}[1h]))
+            / clamp_min(sum(rate(http_requests_total{job="task-service"}[1h])), 1e-9)
+
+      - record: sli:task_service_availability:ratio6h
+        expr: |
+          sum(rate(http_requests_total{job="task-service",status!~"5.."}[6h]))
+            / clamp_min(sum(rate(http_requests_total{job="task-service"}[6h])), 1e-9)
+
+      # Burn rate: how many times faster than the budget allows the errors are
+      # arriving. 1 means the budget runs out exactly at the end of the window.
+      - record: slo:task_service_burn_rate:5m
+        expr: (1 - sli:task_service_availability:ratio5m) / 0.005
+
+      - record: slo:task_service_burn_rate:1h
+        expr: (1 - sli:task_service_availability:ratio1h) / 0.005
+
+      - record: slo:task_service_burn_rate:6h
+        expr: (1 - sli:task_service_availability:ratio6h) / 0.005
+
+      # Error budget left, as a fraction. 1 is a full budget, 0 is spent.
+      - record: slo:task_service_error_budget:remaining
+        expr: clamp_min(1 - (1 - sli:task_service_availability:ratio6h) / 0.005, 0)
+
+      # Two windows on each alert, long and short. A single short window fires on
+      # a blip; a single long one fires hours after the budget is gone.
+      - alert: TaskServiceErrorBudgetFastBurn
+        expr: |
+          slo:task_service_burn_rate:5m > 14.4
+            and slo:task_service_burn_rate:1h > 14.4
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: the error budget is burning 14 times faster than allowed
+          description: At this rate the 30 day budget is gone in about two days.
+
+      - alert: TaskServiceErrorBudgetSlowBurn
+        expr: |
+          slo:task_service_burn_rate:1h > 6
+            and slo:task_service_burn_rate:6h > 6
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: the error budget is burning six times faster than allowed
+          description: At this rate the 30 day budget is gone in about five days.

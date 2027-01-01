@@ -8,6 +8,7 @@ global:
 
 rule_files:
   - /etc/prometheus/rules/prometheus-rules.yml
+  - /etc/prometheus/rules/slo-rules.yml
 
 alerting:
   alertmanagers:
