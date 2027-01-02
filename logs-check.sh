@@ -14,7 +14,7 @@ LOKI_PORT=19100
 IMAGE="devops-platform-30:0.1.0"
 
 cleanup() {
-  for pid in ${APP_PF:-} ${LOKI_PF:-}; do kill "$pid" 2>/dev/null || true; done
+  for pid in ${APP_PF:-} ${LOKI_PF:-} ${PT_PF:-}; do kill "$pid" 2>/dev/null || true; done
   kind delete cluster --name "$CLUSTER" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -71,9 +71,36 @@ for _ in $(seq 1 40); do
 done
 if [ "${lines:-0}" -lt 1 ]; then
   echo "no log lines for app=task-service arrived in Loki" >&2
-  echo "promtail pods:" >&2
+  echo "== what Loki does hold" >&2
+  curl -s "http://127.0.0.1:${LOKI_PORT}/loki/api/v1/labels" >&2 || true
+  echo >&2
+  curl -s "http://127.0.0.1:${LOKI_PORT}/loki/api/v1/label/app/values" >&2 || true
+  echo >&2
+  curl -s -G "http://127.0.0.1:${LOKI_PORT}/loki/api/v1/query_range" \
+    --data-urlencode 'query={namespace="devops-platform"}' --data-urlencode 'limit=5' \
+    --data-urlencode "start=$(( ($(date +%s) - 900) * 1000000000 ))" \
+    --data-urlencode "end=$(( $(date +%s) * 1000000000 ))" >&2 || true
+  echo >&2
+  echo "== promtail pods and labels" >&2
   kubectl -n devops-logging get pods -o wide >&2 || true
-  kubectl -n devops-logging logs daemonset/dev-promtail --tail=30 >&2 || true
+  kubectl -n devops-platform get pods --show-labels >&2 || true
+  echo "== promtail discovery: targets and counters" >&2
+  ptpod="$(kubectl -n devops-logging get pods -l app.kubernetes.io/name=promtail -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)"
+  if [ -n "${ptpod:-}" ]; then
+    kubectl -n devops-logging port-forward "pod/${ptpod}" 19080:9080 >/tmp/logs-pt-pf.log 2>&1 &
+    PT_PF=$!
+    sleep 3
+    echo "-- /targets" >&2
+    curl -s "http://127.0.0.1:19080/targets" >&2 || true
+    echo >&2
+    echo "-- counters" >&2
+    curl -s "http://127.0.0.1:19080/metrics" | grep -E '^promtail_(targets_active|sent_entries_total|dropped_entries_total|request_duration_seconds_count)' >&2 || true
+    kill "$PT_PF" 2>/dev/null || true
+  fi
+  echo "== promtail log (full)" >&2
+  kubectl -n devops-logging logs daemonset/dev-promtail --tail=200 >&2 || true
+  echo "== loki log (tail)" >&2
+  kubectl -n "$NAMESPACE" logs deployment/dev-loki --tail=40 >&2 || true
   exit 1
 fi
 echo "log lines in Loki: ${lines}"
