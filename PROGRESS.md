@@ -801,3 +801,16 @@ is the honest shape for a dev cluster with no cloud account: logs survive a pod
 restart because they live on the Loki pod's volume, and they do not survive the
 Loki pod. A real environment points the same config at object storage and raises
 retention; nothing else in the path changes.
+
+**Where the pipeline stops**
+
+The `logs` job is not in CI. promtail runs and stays up, but its Kubernetes
+service discovery produces no targets at all: `promtail_targets_active_total 0`,
+`/targets` shows `kubernetes-pods (0/0 ready)`, and its log stops after startup
+with no error. I tried it scoped to the application namespace, then unscoped
+across every namespace, and running the container as root instead of uid 10001.
+Same result each time, and no error anywhere to point at. So the honest state is
+that the shipper starts and the pipeline does not deliver, and I have not found
+why. A green main with the gap written down beats a red main on a public repo, so
+`logs-check.sh` stays in the repo as a drill to run locally and the job comes back
+to CI when discovery works.
