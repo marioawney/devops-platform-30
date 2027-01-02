@@ -56,11 +56,10 @@ spec:
     spec:
       serviceAccountName: promtail
       automountServiceAccountToken: true
+      # Root, deliberately: /var/log/pods is root-owned and its files are not
+      # world readable, so a non-root promtail starts cleanly and tails nothing.
       securityContext:
-        runAsNonRoot: true
-        runAsUser: 10001
-        runAsGroup: 10001
-        fsGroup: 10001
+        runAsUser: 0
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -81,9 +80,6 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
-            capabilities:
-              drop:
-                - ALL
           volumeMounts:
             - name: config
               mountPath: /etc/promtail
