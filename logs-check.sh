@@ -90,8 +90,8 @@ if [ "${lines:-0}" -lt 1 ]; then
     kubectl -n devops-logging port-forward "pod/${ptpod}" 19080:9080 >/tmp/logs-pt-pf.log 2>&1 &
     PT_PF=$!
     sleep 3
-    echo "-- /targets" >&2
-    curl -s "http://127.0.0.1:19080/targets" >&2 || true
+    echo "-- targets discovered" >&2
+    curl -s "http://127.0.0.1:19080/targets" | grep -oE 'job-[a-z-]+ \([0-9]+/[0-9]+ ready\)' >&2 || true
     echo >&2
     echo "-- counters" >&2
     curl -s "http://127.0.0.1:19080/metrics" | grep -E '^promtail_(targets_active|sent_entries_total|dropped_entries_total|request_duration_seconds_count)' >&2 || true
