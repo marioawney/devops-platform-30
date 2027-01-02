@@ -1,0 +1,41 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# The monitoring stack shares the application namespace so the scrape target and
+# the service live in one place. It is applied separately from the app: metrics
+# are not what makes the service work.
+namespace: devops-platform
+
+namePrefix: dev-
+
+resources:
+  - prometheus.yaml
+  - alertmanager.yaml
+  - alert-sink.yaml
+  - loki.yaml
+  - grafana.yaml
+
+configMapGenerator:
+  - name: prometheus-config
+    files:
+      - prometheus.yml
+  - name: prometheus-rules
+    files:
+      - prometheus-rules.yml
+      - slo-rules.yml
+  - name: alertmanager-config
+    files:
+      - alertmanager.yml
+  - name: loki-config
+    files:
+      - loki-config.yml
+  - name: grafana-provisioning
+    files:
+      - grafana/provisioning/datasources.yaml
+      - grafana/provisioning/dashboards.yaml
+  # The dashboard is generated from the JSON in git, so the file in the
+  # repository is the only copy that matters.
+  - name: grafana-dashboards
+    files:
+      - grafana/dashboards/task-service.json
+      - grafana/dashboards/logs.json
