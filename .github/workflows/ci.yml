@@ -209,6 +209,30 @@ jobs:
       - name: Evaluate the SLO recording rules
         run: bash slo-check.sh
 
+  logs:
+    name: logs
+    runs-on: ubuntu-24.04
+    needs: test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Install kind
+        run: |
+          curl -sSLo kind https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64
+          chmod +x kind
+          sudo mv kind /usr/local/bin/kind
+          kind version
+      - name: Install kubectl
+        run: |
+          curl -sSLo kubectl "https://dl.k8s.io/release/v1.32.0/bin/linux/amd64/kubectl"
+          chmod +x kubectl
+          sudo mv kubectl /usr/local/bin/kubectl
+          kubectl version --client
+      - name: Ship the logs and query them back
+        run: bash logs-check.sh
+
   terraform:
     name: terraform
     runs-on: ubuntu-24.04
