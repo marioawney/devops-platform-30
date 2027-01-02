@@ -34,7 +34,11 @@ kubectl apply -f /tmp/logs-stack.yaml
 for d in dev-loki dev-grafana; do
   kubectl -n "$NAMESPACE" rollout status "deployment/$d" --timeout=240s
 done
-kubectl -n "$NAMESPACE" rollout status daemonset/dev-promtail --timeout=180s
+# promtail sits in its own namespace: the app namespace enforces the restricted
+# pod security profile, which rejects the hostPath it needs to read node logs.
+kubectl kustomize logging > /tmp/logs-shipper.yaml
+kubectl apply -f /tmp/logs-shipper.yaml
+kubectl -n devops-logging rollout status daemonset/dev-promtail --timeout=180s
 
 kubectl -n "$NAMESPACE" port-forward "svc/$SERVICE" "${APP_PORT}:80" >/tmp/logs-app-pf.log 2>&1 &
 APP_PF=$!
@@ -68,8 +72,8 @@ done
 if [ "${lines:-0}" -lt 1 ]; then
   echo "no log lines for app=task-service arrived in Loki" >&2
   echo "promtail pods:" >&2
-  kubectl -n "$NAMESPACE" get pods -l app.kubernetes.io/name=promtail -o wide >&2 || true
-  kubectl -n "$NAMESPACE" logs daemonset/dev-promtail --tail=30 >&2 || true
+  kubectl -n devops-logging get pods -o wide >&2 || true
+  kubectl -n devops-logging logs daemonset/dev-promtail --tail=30 >&2 || true
   exit 1
 fi
 echo "log lines in Loki: ${lines}"
