@@ -294,9 +294,15 @@ dashboard would hide.
 ## Logs
 
 ```bash
-kubectl kustomize monitoring | kubectl apply -f -
-make logs-check
+kubectl kustomize monitoring | kubectl apply -f -   # Loki, Grafana, Prometheus
+kubectl kustomize logging    | kubectl apply -f -   # promtail, in its own namespace
 ```
+
+promtail gets a namespace of its own, `devops-logging`, enforcing the `baseline`
+pod security profile. It has to read the node's pod logs through a hostPath, and
+the application namespace enforces `restricted`, which rejects hostPath volumes
+outright. One namespace per policy level keeps the application at the stricter
+profile instead of loosening it for the log shipper.
 
 Loki runs as a single binary on filesystem storage with 24 hour retention, and
 promtail runs as a DaemonSet reading the pod logs from the node it is on. The
