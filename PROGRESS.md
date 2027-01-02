@@ -761,15 +761,35 @@ queries Loki for content and fails if no lines arrive. It also checks the line
 looks like the service's own JSON, which catches the case where the pipeline works
 and the query is picking up someone else's container.
 
+**What went wrong on the first try**
+
+The `logs` job failed on its first run, at the promtail DaemonSet rollout, after
+four minutes of waiting. The namespace that holds the application enforces the
+`restricted` pod security profile, and promtail reads the node's pod logs through
+a hostPath, which `restricted` rejects. The API accepted the DaemonSet and then
+refused every pod it tried to create, so the symptom was a rollout that never
+finished rather than an error at apply time.
+
+Two changes came out of it. promtail moved to its own namespace, `devops-logging`,
+which enforces `baseline`; the application keeps `restricted`, and the log shipper
+gets the volume it needs. While reading the rendered output I also found that
+kustomize had left the ClusterRoleBinding subject as `promtail` in
+`devops-platform`, which is a binding to a service account that does not exist, so
+even a starting promtail would have been unable to list pods. That subject is now
+written out explicitly.
+
+This is the kind of thing the drill exists to catch, and it is worth saying that
+it caught it on itself.
+
 **How I checked it**
 
-- `kustomize build monitoring` renders 21 resources, all clean under
-  `kubeconform -strict`. Loki, promtail with its RBAC, the two generated configs
-  and both dashboards are in the output.
+- `kustomize build monitoring` renders 16 resources and `kustomize build logging`
+  renders 6, all clean under `kubeconform -strict`. Loki, promtail with its RBAC,
+  the three generated configs and both dashboards are in the output.
 - `npm test`: 25 passing, unchanged.
 - The pipeline, the query and the label assertions run in the `logs` CI job on a
-  runner with Docker. This machine has no Docker or cluster, so I did not run it
-  here.
+  runner with Docker. This machine has no Docker or cluster, so the CI run is the
+  check that counts, and the first one is what found the pod security problem.
 
 **Trade I made**
 
