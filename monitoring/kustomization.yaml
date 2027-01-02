@@ -13,7 +13,6 @@ resources:
   - alertmanager.yaml
   - alert-sink.yaml
   - loki.yaml
-  - promtail.yaml
   - grafana.yaml
 
 configMapGenerator:
@@ -30,9 +29,6 @@ configMapGenerator:
   - name: loki-config
     files:
       - loki-config.yml
-  - name: promtail-config
-    files:
-      - promtail-config.yml
   - name: grafana-provisioning
     files:
       - grafana/provisioning/datasources.yaml
