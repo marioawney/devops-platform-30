@@ -770,9 +770,12 @@ a hostPath, which `restricted` rejects. The API accepted the DaemonSet and then
 refused every pod it tried to create, so the symptom was a rollout that never
 finished rather than an error at apply time.
 
-Two changes came out of it. promtail moved to its own namespace, `devops-logging`,
-which enforces `baseline`; the application keeps `restricted`, and the log shipper
-gets the volume it needs. While reading the rendered output I also found that
+Two changes came out of it. promtail moved to its own namespace, `devops-logging`;
+the application keeps `restricted`, and the log shipper gets the volume it needs.
+The first attempt at that used `baseline`, and the second CI run failed the same
+way: `baseline` forbids hostPath volumes too, not just `restricted`. There is no
+stricter profile that admits a node log reader, so `devops-logging` is
+`privileged` and nothing else is. While reading the rendered output I also found that
 kustomize had left the ClusterRoleBinding subject as `promtail` in
 `devops-platform`, which is a binding to a service account that does not exist, so
 even a starting promtail would have been unable to list pods. That subject is now
