@@ -3,8 +3,9 @@ kind: Namespace
 metadata:
   name: devops-logging
   labels:
-    # baseline, not restricted: the log shipper reads the node's pod logs through a
-    # hostPath, which the restricted profile forbids. Keeping it in its own
-    # namespace means the application keeps the stricter policy.
-    pod-security.kubernetes.io/enforce: baseline
+    # privileged, deliberately: reading the node's pod logs needs a hostPath, and
+    # both the baseline and restricted pod security profiles forbid hostPath
+    # volumes. Keeping promtail in its own namespace means the application keeps
+    # the strict profile and the exemption is limited to the log shipper.
+    pod-security.kubernetes.io/enforce: privileged
     pod-security.kubernetes.io/enforce-version: latest
