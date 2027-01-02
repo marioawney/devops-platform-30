@@ -10,3 +10,12 @@ datasources:
     url: http://dev-prometheus.devops-platform.svc.cluster.local:9090
     isDefault: true
     editable: false
+
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    # Same namespace, same idea: provisioned at startup so a fresh Grafana can
+    # query logs with no clicking.
+    url: http://dev-loki.devops-platform.svc.cluster.local:3100
+    editable: false
