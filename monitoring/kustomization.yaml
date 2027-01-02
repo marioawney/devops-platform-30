@@ -12,6 +12,8 @@ resources:
   - prometheus.yaml
   - alertmanager.yaml
   - alert-sink.yaml
+  - loki.yaml
+  - promtail.yaml
   - grafana.yaml
 
 configMapGenerator:
@@ -25,6 +27,12 @@ configMapGenerator:
   - name: alertmanager-config
     files:
       - alertmanager.yml
+  - name: loki-config
+    files:
+      - loki-config.yml
+  - name: promtail-config
+    files:
+      - promtail-config.yml
   - name: grafana-provisioning
     files:
       - grafana/provisioning/datasources.yaml
@@ -34,3 +42,4 @@ configMapGenerator:
   - name: grafana-dashboards
     files:
       - grafana/dashboards/task-service.json
+      - grafana/dashboards/logs.json
