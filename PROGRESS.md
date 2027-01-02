@@ -737,3 +737,44 @@ expressions are checked for correctness, not for having paged someone.
 
 Also fixed today: the README row for day 16 said the alert drill was not yet wired
 into CI, which was true for a few hours and is not true now.
+
+## Day 18, 2 January 2027: the logs leave the pod
+
+**What I added**
+
+Loki and promtail in the monitoring overlay, a Loki datasource and a logs
+dashboard provisioned into Grafana, and `logs-check.sh` with a `logs` CI job that
+queries the lines back out of Loki.
+
+**Why**
+
+The service has written JSON logs since day 1, and until today they only existed
+on the pod that wrote them: `kubectl logs` and nothing else. Shipping them means
+the labels matter more than the pipeline. promtail takes `app`, `namespace`, `pod`
+and `container` from Kubernetes metadata, so a query is `{app="task-service"}`
+rather than a regular expression over the message, and the labels cannot drift
+because they are not parsed from the line.
+
+The check is the other half. A promtail DaemonSet that starts, connects and ships
+nothing looks exactly like a working one from `kubectl get pods`, so the drill
+queries Loki for content and fails if no lines arrive. It also checks the line
+looks like the service's own JSON, which catches the case where the pipeline works
+and the query is picking up someone else's container.
+
+**How I checked it**
+
+- `kustomize build monitoring` renders 21 resources, all clean under
+  `kubeconform -strict`. Loki, promtail with its RBAC, the two generated configs
+  and both dashboards are in the output.
+- `npm test`: 25 passing, unchanged.
+- The pipeline, the query and the label assertions run in the `logs` CI job on a
+  runner with Docker. This machine has no Docker or cluster, so I did not run it
+  here.
+
+**Trade I made**
+
+Filesystem storage with 24 hour retention, single replica, no object store. That
+is the honest shape for a dev cluster with no cloud account: logs survive a pod
+restart because they live on the Loki pod's volume, and they do not survive the
+Loki pod. A real environment points the same config at object storage and raises
+retention; nothing else in the path changes.

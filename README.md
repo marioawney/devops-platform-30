@@ -291,6 +291,27 @@ the values the traffic implies, and that both alerts are loaded. A recording rul
 with a broken expression produces no series at all, which is exactly the failure a
 dashboard would hide.
 
+## Logs
+
+```bash
+kubectl kustomize monitoring | kubectl apply -f -
+make logs-check
+```
+
+Loki runs as a single binary on filesystem storage with 24 hour retention, and
+promtail runs as a DaemonSet reading the pod logs from the node it is on. The
+labels are the query surface: `app`, `namespace`, `pod` and `container`, taken from
+Kubernetes metadata rather than parsed out of the line. Grafana gets a Loki
+datasource provisioned the same way the Prometheus one is, plus a logs dashboard
+with the raw lines for `{app="task-service"}` and a count of lines per minute.
+
+`logs-check.sh` is the part that matters. It brings up the stack, generates
+traffic, then queries Loki's API for lines with `app="task-service"` and fails if
+none arrive. It also asserts the line looks like the service's JSON log rather
+than some other container's output, and prints the stream labels it matched. "Loki
+started" and "the pipeline runs but nothing arrives" look identical from a pod
+listing, which is why the check queries for content.
+
 ## Infrastructure state
 
 Terraform's state is the record of what exists, and losing it means losing the
@@ -471,7 +492,7 @@ repository still works and the change is verifiable.
 | 15 | Dashboards | Grafana provisioned from files in the repository: datasource, dashboard provider and a RED dashboard generated from JSON, with a CI drill that reads it back out of Grafana | done |
 | 16 | Alerts | Three alerting rules in Prometheus, Alertmanager routing to a webhook receiver in this repository, and a CI drill that fires a real alert and follows it to the receiver | done |
 | 17 | SLOs | An availability SLI as recording rules, an error budget, and multi window burn rate alerts with a CI drill that checks the rules actually evaluate | done |
-| 18 | Logs | The JSON logs shipped to Loki with a queryable dashboard | planned |
+| 18 | Logs | The JSON logs shipped from every pod to Loki by promtail, a Loki datasource and logs dashboard in Grafana, and a CI drill that queries the lines back out | done |
 | 19 | Traces | OpenTelemetry instrumentation exported to a collector | planned |
 | 20 | Synthetic checks | blackbox exporter probes and an uptime dashboard | planned |
 | 21 | Load testing | k6 scenarios in the repository, results recorded, HPA tuned from them | planned |
